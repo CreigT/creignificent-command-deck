@@ -1,0 +1,174 @@
+# CREIGNIFICENT Command Deck — Samsung Tizen TV app
+
+A full-screen start-up dashboard for the Samsung UN50TU690T (2023, Tizen), built from the approved mockup. It mixes entertainment and business: app tiles for streaming services, HDMI tiles for the PlayStation and Mac Mini / Elgato, a USB Music player, and business cards that show sample data.
+
+Status: built and tested on the box in headless Chrome at 1920x1080 with a mock Tizen shim. **Not yet installed or tested on the TV.** Nothing was pushed, deployed, or installed anywhere.
+
+## Quick install with TizenBrew
+
+1. On the TV, open **TizenBrew**.
+2. Open the module manager, choose **Add module**, and enter `gh/CreigT/creignificent-command-deck`.
+3. Open **CREIGNIFICENT Command Deck** from the TizenBrew home screen.
+
+The Tizen Studio steps further down are the backup route if a TizenBrew module can't launch apps or read USB storage on this TV.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `app/` | The Tizen web app, ready to import into Tizen Studio |
+| `app/config.xml` | Tizen manifest: package `Crgnfcnt01`, app id `Crgnfcnt01.CommandDeck`, TV profile, 3 public privileges, CSP |
+| `app/index.html` | Page structure (look kept from the approved mockup) |
+| `app/css/style.css` | Mockup styles plus app additions (toast, USB player, dialogs) |
+| `app/css/fonts.css`, `app/fonts/*.woff` | Bundled fonts (Plus Jakarta Sans, Space Grotesk, Inter, Anton; SIL Open Font License), so no remote font loads |
+| `app/js/apps.js` | The one app-ID map used for launching TV apps |
+| `app/js/app.js` | Navigation, launching, HDMI dialogs, USB music, Back handling, clock |
+| `app/js/tizen-mock.js` | Test shim. It does nothing when the real `window.tizen` exists (on the TV) |
+| `app/icon.png` | App icon |
+| `CreignificentCommandDeck-unsigned.wgt` | Unsigned zip-format .wgt (config.xml at the root). **Not signed.** |
+| `app-screenshot.png` | Fresh 1920x1080 screenshot of the built app |
+| `test/verify.py`, `test/verify-results.txt` | Headless test script and its results |
+| `test/usb-player.png`, `test/usb-empty.png`, `test/launch-fail-toast.png`, `test/exit-dialog.png`, `test/nav-end.png` | Test screenshots |
+| `index.html`, `mockup.png` | The approved mockup (unchanged) |
+| `tools/web-cli.bin` | Downloaded Tizen Studio 6.1 web CLI installer (installed to `~/tizen-studio`) |
+
+## What it does
+
+- Keeps the approved look: dark #0a0e14 background, green #00e5a0 accents, animated aurora, live Pacific-time clock, focus-expanding tiles. Starts with Disney+ focused, as in the mockup.
+- Fix from the mockup: "Spectrum TV" is now smaller (29px, 44px when focused) and has 19px of space on each side of the tile.
+- Remote control: arrows move between tiles, OK opens the focused tile.
+- Entertainment tiles (Netflix, YouTube, Spectrum TV, HBO Max, Disney+, Paramount+, Spotify) call `tizen.application.launch` with each candidate ID in `js/apps.js` in turn. If none opens, a toast says: "<App> could not be opened. Make sure it is installed from the Samsung App Store, or open it from the TV Home screen." The app does not crash.
+- PlayStation and Mac Mini / Elgato tiles show: "Press SOURCE on your remote, then choose HDMI". The app never calls any source, HDMI, or picture API.
+- USB Music uses `tizen.filesystem` to look only at mounted removable storages (`removable_*`), scans up to 4 folder levels, and lists .mp3, .m4a, .aac, .wav and .flac files. The player shows the track title, play/pause, previous, next, a progress bar and the track list, all usable with the arrows and OK, plus the remote's media keys. With no USB drive it shows "Plug in your USB drive". With a drive that has no music it says so.
+- Settings tile shows a note to use the remote's Settings button. It changes nothing.
+- Business cards and weather stay labeled SAMPLE. No live data, no secrets, no API keys.
+- Back: closes the USB player or a dialog; dismisses a toast if one is showing; otherwise moves focus to Netflix; on Netflix it asks "Exit Command Deck?" (Stay / Exit).
+- Footer: "Sponsored by CREIGNIFICENT LLC". No phone number. The only names shown are MASTER and the channel name Terrence AI Hub.
+
+## App ID sources
+
+IDs come from public community lists and a Samsung app catalog listing. **None has been tested on this TV.** Each tile tries its IDs in order, so a wrong ID just falls through to the next one and then to the toast.
+
+| Tile | IDs tried (in order) | Sources | Status |
+|---|---|---|---|
+| Netflix | 3201907018807, 11101200001, org.tizen.netflix-app | [samsung-tv-ws-api APPLICATIONS.md](https://github.com/xchwarze/samsung-tv-ws-api/blob/master/APPLICATIONS.md), [Homebridge Samsung Tizen app list](https://tavicu.github.io/homebridge-samsung-tizen/extra/applications.html), [Samsung-TV-Regional-Apps US.csv](https://github.com/SamadiPour/Samsung-TV-Regional-Apps) (lists 3201907018807 as Netflix), [Hubitat SamsungTVRemote library](https://github.com/DaveGut/HubitatActive) (org.tizen.netflix-app) | Listed by sources; UNVERIFIED on this TV |
+| YouTube | 111299001912, 9Ur5IzDKqV.TizenYouTube | samsung-tv-ws-api, Homebridge list, US.csv, Hubitat library | Listed by sources; UNVERIFIED on this TV |
+| Spectrum TV | 111299001510, sNUyBbfvHf.SpectrumTV | US.csv (111299001510, "Spectrum TV", publisher Spectrum), Hubitat library and its SmartThings status sample (sNUyBbfvHf.SpectrumTV) | Listed by sources; UNVERIFIED on this TV |
+| HBO Max | 3202301029760, 3201601007230 | US.csv lists 3202301029760 as "Max"; Homebridge and samsung-tv-ws-api list "Max" 3202301029760 and "HBO Max" 3201601007230 | Listed by sources; UNVERIFIED on this TV. The installed app may be named Max |
+| Disney+ | 3201901017640, MCmYXNxgcu.DisneyPlus, 3202009021709, 3202204027038 | US.csv, Homebridge list, samsung-tv-ws-api, Hubitat library | Listed by sources; UNVERIFIED on this TV |
+| Paramount+ | 3201710014981, 3202110025305 | US.csv, Homebridge list, samsung-tv-ws-api | Listed by sources; UNVERIFIED on this TV |
+| Spotify | 3201606009684, rJeHak5zRg.Spotify | US.csv, Homebridge list, samsung-tv-ws-api, Hubitat library | Listed by sources; UNVERIFIED on this TV |
+
+One catalog found during research ([cleanyourtv-samsung TIZEN_APP_IDS.md](https://github.com/smartjaganrao/cleanyourtv-samsung/blob/main/docs/TIZEN_APP_IDS.md)) lists Disney+ as 3201907018807, which other sources identify as Netflix, so it was not used.
+
+If a tile shows the "could not be opened" toast while the app is installed, the ID on this TV is different. The fix is to read the installed app IDs from the TV (for example with `sdb` shell `0 applist` in Tizen Studio, or from a Homebridge/SmartThings app list) and put the right ID first in `app/js/apps.js`.
+
+## HDMI switching research
+
+- Samsung documents `tizen.tvwindow.setSource()` with privilege `http://tizen.org/privilege/tv.window`, privilege level **public** ([TVWindow API](https://developer.samsung.com/smarttv/develop/api-references/tizen-web-device-api-references/tvwindow-api.html), [Configuring Web Applications](https://developer.samsung.com/smarttv/develop/guides/fundamentals/configuring-tv-applications.html)).
+- Samsung's [Managing PiP Windows](https://developer.samsung.com/smarttv/develop/guides/pip-picture-in-picture/managing-pip-windows.html) guide describes it as changing the source of a picture-in-picture window inside the app, not as switching the TV's full-screen input.
+- Whether a sideloaded third-party app on a 2023 TU690T can switch the full-screen HDMI input is **UNVERIFIED**. I found no source confirming it.
+- Decision: the app does not request `tv.window` and never calls `setSource`. The HDMI tiles show the SOURCE instruction instead. This also keeps the live Mac Mini / Elgato streaming setup untouched.
+
+## Honest limits
+
+- Not tested on the TV or the Tizen emulator. Only headless Chrome with the mock shim.
+- App launching, USB reading and media keys depend on the TV honoring the documented APIs and privileges.
+- FLAC playback depends on the TV's audio support. If a file cannot play, a toast says so.
+- The .wgt is **unsigned**. Samsung TVs install apps signed with the owner's Samsung certificate (author and distributor, with the TV's DUID added). Tizen Studio's default certificate is for emulator testing only.
+- Samsung consumer TVs generally do not let a sideloaded third-party app start automatically when the TV turns on. See the last install step.
+- Sideloaded apps can be removed by the TV after a firmware update or when Developer Mode is turned off. Keep the app folder as a backup.
+- Developer Mode on Samsung TVs can switch itself off after a period; if installs stop working, check it again.
+
+## SECURE
+
+- Privileges requested (all public, least privilege): `application.launch` (open TV apps), `filesystem.read` (read the USB drive; no write privilege), `tv.inputdevice` (register media keys). No `tv.window`, no network privilege.
+- CSP in `config.xml` and as a meta tag in `index.html`: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' file: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. `file:` is needed to play USB audio; `data:` is used only by the mock shim's sample audio.
+- `<tizen:allow-navigation href="none"/>`.
+- No `eval`, no `new Function`, no remote scripts, no remote fonts. The headless test recorded no external network requests.
+- `innerHTML` is used only with fixed, built-in icon and card templates. USB file names and all dynamic text are written with `textContent`. Inline style attributes were removed so the strict CSP holds.
+- The mock shim exits immediately if `window.tizen` exists, so it cannot replace the real TV APIs.
+- No secrets, keys, or tokens in any file.
+
+## VERIFY
+
+Headless Chrome 1920x1080, served over local HTTP, mock shim active. Result: **39 of 39 checks passed** (`test/verify-results.txt`).
+
+- Mock shim active because the real `window.tizen` is missing; starts on Disney+.
+- Arrow navigation reaches all 15 tiles.
+- "Spectrum TV" label has 19px clearance on both sides.
+- Launch failure: toast shown for all 7 entertainment tiles; all 3 Netflix candidate IDs tried in order. Launch success path shows no failure toast.
+- PlayStation and Mac Mini / Elgato show the SOURCE instruction.
+- USB with no drive: "Plug in your USB drive".
+- USB with mock drive: 4 audio tracks found, including a subfolder; .jpg and .txt skipped. Play, pause, next, previous, and picking a track from the list all work.
+- Back closes the USB panel, returns focus to Netflix, opens the exit dialog, cancels it, and Exit calls the app exit. Media keys registered.
+- No page errors, no 404s, no external requests.
+- `app-screenshot.png` reviewed: matches the approved mockup.
+
+Not verified: anything on the real TV.
+
+## DOCUMENT
+
+Changes from the mockup: split into HTML/CSS/JS files; bundled fonts; Spectrum TV label fix; real tile actions; toast; USB player overlay; exit dialog; strict CSP; Tizen manifest and icon.
+
+## Install guide (Windows laptop)
+
+Do this only when you decide to install. Installing needs your Samsung certificate, which only you can create.
+
+### 1. Find your laptop's IP address
+1. On the laptop, click Start, type `cmd`, and press Enter.
+2. Type `ipconfig` and press Enter.
+3. Write down the **IPv4 Address** of your Wi-Fi or Ethernet adapter (for example 192.168.x.x). The laptop and TV must be on the same home network.
+
+### 2. Turn on Developer Mode on the TV
+1. On the TV remote, press the **Home** button and open **Apps**.
+2. On the Apps screen, type **1 2 3 4 5** on the remote's number keys. If your remote has no number keys, open the on-screen number pad first. A **Developer Mode** window opens.
+3. Switch **Developer mode** to **On**.
+4. Select **Host PC IP**, enter the laptop's IPv4 address, and select **OK**.
+5. Turn the TV off with the remote, wait a few seconds, and turn it back on. (If it does not restart by itself, unplug it for 30 seconds.)
+6. Open **Apps** again and check that **Develop Mode** shows at the top.
+
+### 3. Install Tizen Studio with the TV extensions
+1. On the laptop, download **Tizen Studio 6.1** (web IDE, Windows 64-bit) from the Tizen Studio download page linked at https://developer.tizen.org/development/tizen-studio/download (or https://samsungtizenos.com/tools-download/).
+2. Run the installer and accept the license. Keep the default folder.
+3. When it finishes, open **Package Manager**.
+4. On the **Main SDK** tab, make sure a Tizen version is installed.
+5. Open the **Extension SDK** tab and install **TV Extensions-…**, **Samsung Certificate Extension**, and **TV Extensions Tools**.
+6. Close Package Manager.
+
+### 4. Create the Samsung certificate
+1. Open **Tizen Studio** and go to **Tools > Certificate Manager**.
+2. Click **+**, choose **Samsung**, then **Next**.
+3. Choose **Create a new certificate profile**, name it (for example `CommandDeck`), and click **Next**.
+4. Author certificate: choose **Create a new author certificate**, enter your name and a password, and click **Next**. Keep this password; you will need it to sign.
+5. Distributor certificate: choose **Create a new distributor certificate**.
+6. Sign in with your Samsung account when asked.
+7. Privilege level: **Public**.
+8. DUID: connect the TV first (step 5) or click the add button and enter the TV's DUID if shown; the TV must be reachable. Click **Next**, then **Finish**.
+9. Allow it to set this profile as the active signing profile.
+
+### 5. Connect to the TV with Device Manager
+1. In Tizen Studio, open **Tools > Device Manager**.
+2. Click **Remote Device Manager** (the icon at the top right of Device Manager).
+3. Click **Scan**, or **+** and enter the TV's IP address (TV: Settings > General > Network > Network Status > IP Settings).
+4. Set **Connection** to **ON**. If the TV asks to allow the connection, choose **Allow**.
+
+### 6. Import, sign, and install the app
+1. Copy the `app` folder to the laptop, for example `C:\Users\Terrance Creig\Documents\Creignificent Command Deck\app`.
+2. In Tizen Studio: **File > Import > Tizen > Tizen Project**, choose **Select a project folder**, browse to that `app` folder, and click **Finish**.
+3. Right-click the project and choose **Build Signed Package**.
+4. Right-click the project and choose **Run As > Tizen Web Application**. The app installs and opens on the TV.
+5. Alternative command line (in the Tizen Studio tools folder): `tizen install -n "CREIGNIFICENT Command Deck.wgt" -t <TV name from Device Manager>`.
+
+Do not install `CreignificentCommandDeck-unsigned.wgt` directly; it is unsigned and the TV will reject it. Use it only as a packaged copy of the app folder.
+
+### 7. Check it on the TV
+1. Move with the arrows across all tiles.
+2. Press OK on each streaming tile. If one shows "could not be opened", note which one.
+3. Press OK on PlayStation and Mac Mini / Elgato: the SOURCE message should appear, and the input should not change.
+4. Press OK on USB Music with the drive plugged in, and again with it unplugged.
+
+### 8. Make it the first thing you open
+- Samsung TVs generally do **not** let a sideloaded third-party app launch automatically at power-on. There is no supported setting for that on consumer models, so expect to open it yourself.
+- To open it quickly: press **Home**, go to **Apps**, and find **CREIGNIFICENT Command Deck**. If your TV lets you reorder apps, move it to the front of the row.
+- Check **Settings > General > Smart Features** (wording varies by model) for start-up options. On most models these only choose between the Home screen and the last source, not a third-party app.
