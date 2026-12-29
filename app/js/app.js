@@ -168,9 +168,10 @@
     };
     ws.onerror=function(){ clearTimeout(t); fin('ws-err'); };
   }
-  function restLaunch(name,ids){
+  function restLaunch(name,ids,svcNote){
     if(!ids.length){launchFailed(name);return;}
     var id=ids[0],log=['tizen:'+(T&&T.application?'yes':'no')];
+    if(svcNote)log.push(svcNote);
     toast('Opening '+name+'...',false);
     TV_HOSTS.forEach(function(h){
       try{ if(typeof fetch==='function') fetch('http://'+h+':8001/api/v2/applications/'+encodeURIComponent(id),{method:'POST',mode:'no-cors'}).catch(function(){}); }catch(e){}
@@ -183,11 +184,70 @@
       });
     });
   }
+
+  /* TizenBrew helper service (service/service.js, started by TizenBrew because
+     package.json names it in "serviceFile"). The module page has no Tizen APIs,
+     so the page asks the service on 127.0.0.1:18103 and the service opens the
+     app. Only used when the page is served by TizenBrew (127.0.0.1:8081). */
+  var SVC='http://127.0.0.1:18103';
+  function inTizenBrew(){
+    var h=String(location.host||''),p=String(location.pathname||'');
+    return h==='127.0.0.1:8081'||h==='localhost:8081'||p.indexOf('/module/')===0;
+  }
+  function svcRequest(path,done){
+    var x,finished=false;
+    function fin(err,status,json){ if(finished)return; finished=true; done(err,status,json); }
+    try{
+      x=new XMLHttpRequest();
+      x.open('GET',SVC+path,true);
+      x.setRequestHeader('X-Command-Deck','1');
+      x.timeout=60000;
+      x.onreadystatechange=function(){
+        if(x.readyState!==4)return;
+        var j=null; try{ j=JSON.parse(x.responseText); }catch(e){}
+        if(x.status===0)fin('down',0,null); else fin(null,x.status,j);
+      };
+      x.ontimeout=function(){ fin('timeout',0,null); };
+      x.onerror=function(){ fin('down',0,null); };
+      x.send();
+    }catch(e){ fin('down',0,null); }
+  }
+  function clean(s){ return String(s||'').replace(/[^A-Za-z0-9_.:+,\/-]/g,'').slice(0,140); }
+  function serviceLaunch(name,ids){
+    toast('Opening '+name+'...',false);
+    var started=Date.now();
+    /* TizenBrew downloads the service when the module opens, so it may not be
+       listening yet: keep trying for up to 8 seconds. */
+    (function ping(){
+      svcRequest('/ping',function(err,status,j){
+        if(!err&&status===200&&j&&j.service==='command-deck')return launch();
+        if(Date.now()-started<8000)return setTimeout(ping,500);
+        restLaunch(name,ids,'svc:'+(err?'down':status));
+      });
+    })();
+    function launch(){
+      svcRequest('/launch?app='+encodeURIComponent(name),function(err,status,j){
+        var log=['tizen:'+(T&&T.application?'yes':'no')];
+        if(!err&&j&&j.ok){
+          log.push('svc:ok','via:'+clean(j.via)+(j.unconfirmed?'?':''));
+          if(j.log&&j.log.length)log.push(clean(j.log.join(',')));
+          toast('Opening '+name+' ('+log.join(' ')+')',false);
+          return;
+        }
+        var note='svc:'+(err?err:(j&&j.error?clean(j.error):status));
+        if(j&&j.log&&j.log.length)note+='['+clean(j.log.join(','))+']';
+        restLaunch(name,ids,note);
+      });
+    }
+  }
   function launchApp(name){
     var entry=APPS[name]||{},ids=entry.ids||[];
-    if(!T||!T.application||typeof T.application.launch!=='function'||!ids.length){restLaunch(name,ids);return;}
+    if(!T||!T.application||typeof T.application.launch!=='function'||!ids.length){
+      if(ids.length&&inTizenBrew()){serviceLaunch(name,ids);return;}
+      restLaunch(name,ids);return;
+    }
     (function tryNext(i){
-      if(i>=ids.length){restLaunch(name,ids);return;}
+      if(i>=ids.length){ if(inTizenBrew()){serviceLaunch(name,ids);return;} restLaunch(name,ids);return; }
       try{
         T.application.launch(ids[i],function(){ $('toast').classList.remove('show'); },function(){ tryNext(i+1); });
       }catch(e){ tryNext(i+1); }

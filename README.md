@@ -10,6 +10,14 @@ Status: built and tested on the box in headless Chrome at 1920x1080 with a mock 
 2. Open the module manager, choose **Add module**, and enter `gh/CreigT/creignificent-command-deck`.
 3. Open **CREIGNIFICENT Command Deck** from the TizenBrew home screen.
 
+### App tiles under TizenBrew (v1.0.3)
+
+A page opened as a TizenBrew module does not get the Tizen APIs, and it cannot read the TV's own app API on port 8001 because that API sends no CORS headers. Version 1.0.3 adds `service/service.js`, which TizenBrew starts because `package.json` names it in `serviceFile`. The service runs inside TizenBrew's Node.js service, which does have the Tizen APIs.
+
+When an entertainment tile is pressed and `tizen.application` is missing, the page asks the service at `http://127.0.0.1:18103`. The service tries `POST http://127.0.0.1:8001/api/v2/applications/<id>` for each ID of that tile and checks whether the app reports running. If that does not open it, the service calls `tizen.application.launch` with the installed ID, looked up by ID or by app name. If the service cannot open the app, the page falls back to the earlier methods (remote-control WebSocket and REST on port 8001). The toast keeps a status line, for example `Opening YouTube (tizen:no svc:ok via:tv-api tv:200/running)`.
+
+The service listens on 127.0.0.1 only, answers only pages served by TizenBrew (`http://127.0.0.1:8081` or `http://localhost:8081`), requires the header `X-Command-Deck: 1`, and opens only the seven apps on the deck. It sends no remote keys and does not touch inputs, HDMI, or settings.
+
 The Tizen Studio steps further down are the backup route if a TizenBrew module can't launch apps or read USB storage on this TV.
 
 ## Files
@@ -22,6 +30,7 @@ The Tizen Studio steps further down are the backup route if a TizenBrew module c
 | `app/css/style.css` | Mockup styles plus app additions (toast, USB player, dialogs) |
 | `app/css/fonts.css`, `app/fonts/*.woff` | Bundled fonts (Plus Jakarta Sans, Space Grotesk, Inter, Anton; SIL Open Font License), so no remote font loads |
 | `app/js/apps.js` | The one app-ID map used for launching TV apps |
+| `service/service.js` | Helper service that TizenBrew starts; opens TV apps for the deck when it runs as a TizenBrew module |
 | `app/js/app.js` | Navigation, launching, HDMI dialogs, USB music, Back handling, clock |
 | `app/js/tizen-mock.js` | Test shim. It does nothing when the real `window.tizen` exists (on the TV) |
 | `app/icon.png` | App icon |
