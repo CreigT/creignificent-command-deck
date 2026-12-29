@@ -1,6 +1,6 @@
 # CREIGNIFICENT Command Deck — Samsung Tizen TV app
 
-A full-screen start-up dashboard for the Samsung UN50TU690T (2023, Tizen), built from the approved mockup. It mixes entertainment and business: app tiles for streaming services, HDMI tiles for the PlayStation and Mac Mini / Elgato, a USB Music player, and business cards that show sample data.
+A full-screen start-up dashboard for the Samsung UN50TU690T (2023, Tizen), built from the approved mockup. It mixes entertainment and business: app tiles for streaming services, HDMI tiles for the PlayStation and Mac Mini / Elgato, a USB Music player, and business cards that show live data where a public source exists (v1.0.4).
 
 Status: built and tested on the box in headless Chrome at 1920x1080 with a mock Tizen shim. **Not yet installed or tested on the TV.** Nothing was pushed, deployed, or installed anywhere.
 
@@ -19,6 +19,39 @@ When an entertainment tile is pressed and `tizen.application` is missing, the pa
 The service listens on 127.0.0.1 only, answers only pages served by TizenBrew (`http://127.0.0.1:8081` or `http://localhost:8081`), requires the header `X-Command-Deck: 1`, and opens only the seven apps on the deck. It sends no remote keys and does not touch inputs, HDMI, or settings.
 
 The Tizen Studio steps further down are the backup route if a TizenBrew module can't launch apps or read USB storage on this TV.
+
+## Live data and Back to the deck (v1.0.4)
+
+### Back after opening an app
+
+When an app opened from the deck is **closed**, the helper service brings TizenBrew back to the front and asks it to show the Command Deck. The service checks every 1.5 seconds whether the app the deck opened is still running (`tizen.application.getAppsContext`). It acts only after that app was seen running and is then no longer running. It then waits 1.5 seconds and checks again.
+
+It does nothing while the app is still running but hidden, for example after the Home button or after switching to an HDMI input. It also does nothing if another deck app is on screen when the app closes. It never sends remote keys, never closes apps, and never touches inputs or HDMI. The watch ends after 6 hours.
+
+To bring TizenBrew back it calls `tizen.application.launchAppControl` for `xvvl3S1bvH.TizenBrewStandalone` with TizenBrew's documented `module` launch data (`{"moduleName":"CreigT/creignificent-command-deck","moduleType":"gh"}`). If that is refused, it calls `tizen.application.launch` for TizenBrew.
+
+Sources: TizenBrew module docs and source ([docs/MODULES.md](https://github.com/reisxd/TizenBrew/blob/main/docs/MODULES.md), `tizenbrew-ui/src/components/WebSocketClient.js`, which reads the `module` app-control data, and `tizenbrew-ui/src/pages/Settings.jsx` for Autolaunch). The return approach follows the `dock-launcher-tizen` 0.1.6 TizenBrew module, which brings TizenBrew back when an app opened from it closes. `tv-launcher` 1.5.0 uses the same app-control call to open TizenBrew straight into its module. Whether Back out of YouTube on this TV closes YouTube or only hides it is not yet confirmed on the TV.
+
+If Back still lands on Samsung's home screen, the deck is one step away: press **Home**, open **TizenBrew**, and open **CREIGNIFICENT Command Deck**. Optional: in TizenBrew open **Settings > Autolaunch Settings** and choose **CREIGNIFICENT Command Deck**, so opening TizenBrew opens the deck directly. TizenBrew's Autolaunch has open bug reports on some TVs ([issue #151](https://github.com/reisxd/TizenBrew/issues/151)), so it may not work on every set.
+
+### Live data
+
+The page asks the helper service for `GET /live` on `127.0.0.1:18103`, with the same origin and header checks as `/launch`. The service fetches three fixed public addresses that need no key, and caches each for 15 minutes. The page refreshes every 15 minutes. The page's CSP is unchanged and still allows connections only to the local helper and the TV's local app API.
+
+| Card | Source | Shown |
+|---|---|---|
+| Fontana, CA weather | [Open-Meteo](https://open-meteo.com/en/docs) forecast API, 34.0922, -117.4350, Fahrenheit | Current temperature, conditions, today's high and low, "Updated h:mm" |
+| Terrence AI Hub | YouTube channel RSS `https://www.youtube.com/feeds/videos.xml?channel_id=UCfZ8AKwvIpagOsqRB-TjcFQ` | Latest upload title and publish date. OK lists the latest uploads |
+| Today | The TV clock (Pacific time) | Weekday and date. Calendar and tasks: Not connected |
+| @CryptoMentionss | None | NOT CONNECTED. X needs a signed-in API for posts |
+| Creignificent pulse | None | NOT CONNECTED. Leads, quotes and builds are private |
+| Ticker | The sources above plus [CISA advisories RSS](https://www.cisa.gov/cybersecurity-advisories/all.xml) | Current weather, latest Terrence AI Hub uploads, latest CISA advisories |
+
+The channel ID was checked on December 29, 2026: `youtube.com/@TerrenceAiHub` links to `youtube.com/channel/UCfZ8AKwvIpagOsqRB-TjcFQ`, and that feed lists the channel's uploads. The channel's public YouTube name is "Terrence Ai".
+
+Honest failure: if a refresh fails, the last good reading stays on screen marked "Offline · last update h:mm". If there has been no good reading, the weather shows "Weather unavailable" with no degrees, and the Terrence AI Hub card shows "YouTube feed unavailable". The SAMPLE labels are removed. LIVE marks real data, and NOT CONNECTED marks a card with no source.
+
+Outside TizenBrew, for example in a desktop browser preview, the helper service is not running, so live data shows as unavailable.
 
 ## Files
 
@@ -50,7 +83,7 @@ The Tizen Studio steps further down are the backup route if a TizenBrew module c
 - PlayStation and Mac Mini / Elgato tiles show: "Press SOURCE on your remote, then choose HDMI". The app never calls any source, HDMI, or picture API.
 - USB Music uses `tizen.filesystem` to look only at mounted removable storages (`removable_*`), scans up to 4 folder levels, and lists .mp3, .m4a, .aac, .wav and .flac files. The player shows the track title, play/pause, previous, next, a progress bar and the track list, all usable with the arrows and OK, plus the remote's media keys. With no USB drive it shows "Plug in your USB drive". With a drive that has no music it says so.
 - Settings tile shows a note to use the remote's Settings button. It changes nothing.
-- Business cards and weather stay labeled SAMPLE. No live data, no secrets, no API keys.
+- Since v1.0.4 the weather and the bottom cards show live data where a public, keyless source exists. Cards that need a private login say NOT CONNECTED. See "Live data and Back to the deck (v1.0.4)" below. No secrets, no API keys.
 - Back: closes the USB player or a dialog; dismisses a toast if one is showing; otherwise moves focus to Netflix; on Netflix it asks "Exit Command Deck?" (Stay / Exit).
 - Footer: "Sponsored by CREIGNIFICENT LLC". No phone number. The only names shown are MASTER and the channel name Terrence AI Hub.
 

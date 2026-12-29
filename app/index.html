@@ -23,10 +23,9 @@
     </div>
     <div class="divider"></div>
     <div class="greeting">Good afternoon, <b>MASTER</b></div>
-    <div class="weather" aria-label="Fontana, CA weather, sample data">
+    <div class="weather" id="weather" aria-label="Fontana, CA weather">
       <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#00e5a0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M9 2v1M3 8h1M4.8 3.8l.7.7M13.2 3.8l-.7.7M7 20h11a4 4 0 0 0 .4-8A6 6 0 0 0 7 13.5 3.3 3.3 0 0 0 7 20Z"/></svg>
-      <div><div class="place">Fontana, CA</div><div class="wval">Weather --°</div></div>
-      <span class="sample">SAMPLE</span>
+      <div><div class="place">Fontana, CA</div><div class="wval" id="wval">Weather loading…</div><div class="wsub" id="wsub"></div></div>
     </div>
     <div class="clockbox"><div class="clock" id="clock"></div><div class="date" id="date"></div></div>
   </header>
@@ -57,10 +56,10 @@
   </section>
 
   <section class="business" aria-labelledby="bizTitle">
-    <h2 class="section-title biz-head" id="bizTitle">Business<span class="sample">SAMPLE DATA</span><span class="line"></span></h2>
+    <h2 class="section-title biz-head" id="bizTitle">Business<span class="line"></span></h2>
     <div class="biz-cards" id="bizCards"></div>
-    <div class="ticker" aria-label="Sample activity ticker">
-      <div class="ticker-tag">TICKER <span class="sample">SAMPLE</span></div>
+    <div class="ticker" aria-label="Updates ticker">
+      <div class="ticker-tag">TICKER</div>
       <div class="ticker-window"><div class="ticker-track" id="ticker"></div></div>
     </div>
   </section>

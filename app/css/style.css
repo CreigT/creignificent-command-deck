@@ -23,7 +23,9 @@ header{position:absolute;top:26px;left:56px;right:56px;height:82px;display:flex;
 .greeting b{color:var(--green);font-weight:800}
 .weather{margin-left:auto;height:64px;display:flex;align-items:center;gap:14px;padding:0 18px;border-radius:18px;background:rgba(18,24,32,.72);border:1px solid rgba(255,255,255,.13);backdrop-filter:blur(18px)}
 .weather .place{font-size:21px;font-weight:700;line-height:1.1}
-.weather .wval{font-size:17px;color:#c2ccd5;margin-top:3px}
+.weather .wval{font-size:19px;color:#e6edf3;margin-top:3px;font-weight:600}
+.weather .wsub{font-size:14px;color:#a9b6c1;margin-top:2px}
+.weather.offline .wval{color:#ffd93d}
 .clockbox{display:flex;align-items:center;gap:18px;padding-left:4px}
 .clock{font:700 52px/1 "Space Grotesk",Inter,sans-serif;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;min-width:250px;text-align:right}
 .clock small{font-size:22px;letter-spacing:0;margin-left:7px;color:var(--green);font-weight:600}
@@ -123,6 +125,11 @@ h1 span{display:block;color:transparent;background:linear-gradient(90deg,#00e5a0
 .b-icon svg{width:22px;height:22px}
 .biz h2{font-size:24px;line-height:1.1;font-weight:800;letter-spacing:-.4px;white-space:nowrap;flex:1}
 .biz .sample{font-size:12px;padding:4px 7px}
+.badge-off{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:4px 7px;border-radius:6px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.28);color:#c2ccd5;font:800 12px/1 Inter,Arial,sans-serif;letter-spacing:1.1px}
+.badge-live{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:4px 7px;border-radius:6px;background:rgba(0,229,160,.12);border:1px solid rgba(0,229,160,.5);color:var(--green);font:800 12px/1 Inter,Arial,sans-serif;letter-spacing:1.1px}
+.card-title{font-size:22px;line-height:1.25;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card-note{font-size:17px;color:#c0cbd4;line-height:1.3}
+.today-big{font:700 40px/1.05 "Space Grotesk",sans-serif;color:var(--green)}
 .biz-body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding-top:10px}
 .meta{font-size:16px;text-transform:uppercase;letter-spacing:1.2px;color:#b0bcc7;font-weight:700}
 .stream-status{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:700}
