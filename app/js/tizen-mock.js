@@ -6,6 +6,7 @@
 (function (w) {
   "use strict";
   if (w.tizen) return;
+  if (!/[?&]mock=1/.test(String(w.location.search || ""))) return;
   var q = String(w.location.search || "");
   var usb = /[?&]mockUsb=1/.test(q);
   var launchOk = /[?&]mockLaunch=ok/.test(q);
