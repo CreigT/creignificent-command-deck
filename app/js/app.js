@@ -144,14 +144,44 @@
   }
 
   /* ---------- Launch apps ---------- */
+  /* TizenBrew fallback: ask the TV's own local control service to open the app.
+     Tries the remote-control WebSocket (what Samsung's phone remote apps use) on
+     loopback and on the TV's LAN address, plus the REST call. The TV may ask once
+     to allow "CREIGNIFICENT Command Deck"; choose Allow. */
+  var TV_HOSTS=['127.0.0.1','192.168.1.189'];
+  var WS_NAME=btoa('CREIGNIFICENT Command Deck');
+  function wsLaunch(host,appId,done){
+    var ws,finished=false;
+    function fin(r){ if(finished)return; finished=true; try{ws&&ws.close()}catch(e){} done(r); }
+    try{ ws=new WebSocket('ws://'+host+':8001/api/v2/channels/samsung.remote.control?name='+WS_NAME); }
+    catch(e){ fin('ws-err'); return; }
+    var t=setTimeout(function(){ fin('ws-timeout'); },8000);
+    ws.onmessage=function(ev){
+      var m; try{ m=JSON.parse(ev.data) }catch(e){ return; }
+      if(m.event==='ms.channel.connect'){
+        try{
+          ws.send(JSON.stringify({method:'ms.channel.emit',params:{event:'ed.apps.launch',to:'host',data:{appId:appId,action_type:'DEEP_LINK'}}}));
+          ws.send(JSON.stringify({method:'ms.channel.emit',params:{event:'ed.apps.launch',to:'host',data:{appId:appId,action_type:'NATIVE_LAUNCH'}}}));
+        }catch(e){}
+        setTimeout(function(){ clearTimeout(t); fin('ws-sent'); },1500);
+      } else if(m.event==='ms.channel.unauthorized'){ clearTimeout(t); fin('ws-denied'); }
+    };
+    ws.onerror=function(){ clearTimeout(t); fin('ws-err'); };
+  }
   function restLaunch(name,ids){
-    /* Fallback for TizenBrew modules: ask the TV's own local API to open the app. */
-    if(typeof fetch!=='function'||!ids.length){launchFailed(name);return;}
+    if(!ids.length){launchFailed(name);return;}
+    var id=ids[0],log=['tizen:'+(T&&T.application?'yes':'no')];
     toast('Opening '+name+'...',false);
-    try{
-      fetch('http://127.0.0.1:8001/api/v2/applications/'+encodeURIComponent(ids[0]),{method:'POST',mode:'no-cors'})
-        .catch(function(){launchFailed(name);});
-    }catch(e){launchFailed(name);}
+    TV_HOSTS.forEach(function(h){
+      try{ if(typeof fetch==='function') fetch('http://'+h+':8001/api/v2/applications/'+encodeURIComponent(id),{method:'POST',mode:'no-cors'}).catch(function(){}); }catch(e){}
+    });
+    var pending=TV_HOSTS.length;
+    TV_HOSTS.forEach(function(h){
+      wsLaunch(h,id,function(r){
+        log.push((h==='127.0.0.1'?'local':'lan')+':'+r);
+        if(--pending===0){ toast('Opening '+name+' ('+log.join(' ')+')',false); }
+      });
+    });
   }
   function launchApp(name){
     var entry=APPS[name]||{},ids=entry.ids||[];
