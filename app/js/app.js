@@ -144,13 +144,20 @@
   }
 
   /* ---------- Launch apps ---------- */
+  function restLaunch(name,ids){
+    /* Fallback for TizenBrew modules: ask the TV's own local API to open the app. */
+    if(typeof fetch!=='function'||!ids.length){launchFailed(name);return;}
+    toast('Opening '+name+'...',false);
+    try{
+      fetch('http://127.0.0.1:8001/api/v2/applications/'+encodeURIComponent(ids[0]),{method:'POST',mode:'no-cors'})
+        .catch(function(){launchFailed(name);});
+    }catch(e){launchFailed(name);}
+  }
   function launchApp(name){
-    var entry=APPS[name];
-    var ids=entry&&entry.ids?entry.ids.slice():[];
-    if(!T||!T.application||typeof T.application.launch!=='function'||!ids.length){launchFailed(name);return;}
-    toast('Opening '+name+'…');
+    var entry=APPS[name]||{},ids=entry.ids||[];
+    if(!T||!T.application||typeof T.application.launch!=='function'||!ids.length){restLaunch(name,ids);return;}
     (function tryNext(i){
-      if(i>=ids.length){launchFailed(name);return;}
+      if(i>=ids.length){restLaunch(name,ids);return;}
       try{
         T.application.launch(ids[i],function(){ $('toast').classList.remove('show'); },function(){ tryNext(i+1); });
       }catch(e){ tryNext(i+1); }
