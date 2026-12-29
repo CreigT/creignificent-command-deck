@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.0.3).
+ * CREIGNIFICENT Command Deck helper service (v1.0.4).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -10,6 +10,10 @@
  *
  *   GET /ping                 -> { ok, service, version, tizen }
  *   GET /launch?app=<name>    -> opens one of the deck's apps and reports how
+ *   GET /live                 -> live weather (Fontana, CA), the latest Terrence
+ *                                AI Hub uploads, and CISA advisories, fetched by
+ *                                this service from public, keyless sources
+ *   GET /return               -> status of "return to the deck" (diagnostics)
  *
  * Lock-down:
  *   - listens on 127.0.0.1 only (never on the network)
@@ -18,7 +22,10 @@
  *   - every request must carry the header X-Command-Deck: 1, which forces a
  *     CORS preflight, so other web pages cannot fire launches blindly
  *   - only the app names below can be opened, and only with their listed IDs
+ *   - live data comes only from the three fixed public addresses below; the
+ *     page cannot choose a URL
  *   - no remote keys, no inputs, no HDMI, no settings, no files written
+ *   - no keys, tokens or passwords anywhere
  *
  * Written in ES5 on purpose: TizenBrew's Node.js version differs between Tizen
  * releases (Node 4 on the oldest TVs).
@@ -27,9 +34,10 @@
   'use strict';
 
   var http = require('http');
+  var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.0.3';
+  var VERSION = '1.0.4';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -205,6 +213,336 @@
     }
   }
 
+  /* ======================= Live data (v1.0.4) =======================
+   * Public, keyless sources only:
+   *   Weather:  Open-Meteo (https://open-meteo.com), Fontana, CA, degrees F
+   *   YouTube:  the channel's public RSS feed (Terrence AI Hub, @TerrenceAiHub,
+   *             channel ID UCfZ8AKwvIpagOsqRB-TjcFQ)
+   *   Security: CISA advisories RSS (https://www.cisa.gov)
+   * Each source is cached for 15 minutes. If a refresh fails, the last good
+   * data is returned marked stale, with the time it was fetched. If there is
+   * no good data, the source is reported unavailable. Nothing is invented. */
+  var LIVE_TTL_MS = 15 * 60 * 1000;
+  var LIVE_TIMEOUT_MS = 10000;
+  var LIVE_MAX_BYTES = 6000000; /* the CISA advisories feed is about 3 MB */
+  var SOURCES = {
+    weather: 'https://api.open-meteo.com/v1/forecast?latitude=34.0922&longitude=-117.4350' +
+             '&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min' +
+             '&temperature_unit=fahrenheit&timezone=America%2FLos_Angeles&forecast_days=1',
+    youtube: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCfZ8AKwvIpagOsqRB-TjcFQ',
+    cisa: 'https://www.cisa.gov/cybersecurity-advisories/all.xml'
+  };
+  /* Test hook: COMMAND_DECK_TEST_SOURCES='{"weather":"http://127.0.0.1:..."}' points a
+     source at a local mock. Only http://127.0.0.1 addresses are accepted. */
+  try {
+    var testSrc = process.env.COMMAND_DECK_TEST_SOURCES ? JSON.parse(process.env.COMMAND_DECK_TEST_SOURCES) : null;
+    if (testSrc) {
+      for (var sk in SOURCES) {
+        if (Object.prototype.hasOwnProperty.call(SOURCES, sk) && typeof testSrc[sk] === 'string' && /^http:\/\/127\.0\.0\.1:\d+\//.test(testSrc[sk])) SOURCES[sk] = testSrc[sk];
+      }
+      if (testSrc.ttlMs > 0) LIVE_TTL_MS = testSrc.ttlMs;
+    }
+  } catch (eTest) {}
+
+  function fetchText(target, done, redirects) {
+    redirects = redirects || 0;
+    var finished = false, timer = null;
+    function end(err, text) {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      done(err, text);
+    }
+    try {
+      var u = urlLib.parse(target);
+      var lib = u.protocol === 'https:' ? https : http;
+      var req = lib.get({ protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.path,
+                          headers: { 'User-Agent': 'CREIGNIFICENT-Command-Deck/1.0.4', 'Accept': '*/*' } }, function (r) {
+        if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location && redirects < 3) {
+          finished = true;
+          if (timer) clearTimeout(timer);
+          r.resume && r.resume();
+          return fetchText(urlLib.resolve(target, r.headers.location), done, redirects + 1);
+        }
+        if (r.statusCode !== 200) { r.resume && r.resume(); return end(new Error('http-' + r.statusCode)); }
+        var chunks = [], size = 0;
+        r.on('data', function (c) {
+          size += c.length;
+          if (size > LIVE_MAX_BYTES) { try { req.abort(); } catch (e) {} return end(new Error('too-large')); }
+          chunks.push(c);
+        });
+        r.on('end', function () { end(null, Buffer.concat(chunks).toString('utf8')); });
+        r.on('error', function (e) { end(e); });
+      });
+      timer = setTimeout(function () { try { req.abort(); } catch (e) {} end(new Error('timeout')); }, LIVE_TIMEOUT_MS);
+      req.on('error', function (e) { end(e); });
+    } catch (e) { end(e); }
+  }
+
+  function decodeEntities(s) {
+    return String(s || '')
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&#x([0-9a-fA-F]+);/g, function (m, h) { try { return String.fromCharCode(parseInt(h, 16)); } catch (e) { return m; } })
+      .replace(/&#(\d+);/g, function (m, d) { try { return String.fromCharCode(parseInt(d, 10)); } catch (e) { return m; } })
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+        .replace(/[\uFFFC\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  }
+  function tagText(block, tag) {
+    var re = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + tag + '>');
+    var m = re.exec(block);
+    return m ? decodeEntities(m[1]) : '';
+  }
+  function isoOrEmpty(s) {
+    var t = Date.parse(s);
+    return isNaN(t) ? '' : new Date(t).toISOString();
+  }
+
+  function parseWeather(text) {
+    var j = JSON.parse(text);
+    var c = j && j.current, d = j && j.daily;
+    if (!c || typeof c.temperature_2m !== 'number' || typeof c.weather_code !== 'number') throw new Error('bad-weather');
+    var out = { tempF: Math.round(c.temperature_2m), code: c.weather_code, isDay: c.is_day === 0 ? 0 : 1,
+                observed: String(c.time || ''), highF: null, lowF: null };
+    if (d && d.temperature_2m_max && typeof d.temperature_2m_max[0] === 'number') out.highF = Math.round(d.temperature_2m_max[0]);
+    if (d && d.temperature_2m_min && typeof d.temperature_2m_min[0] === 'number') out.lowF = Math.round(d.temperature_2m_min[0]);
+    return out;
+  }
+  function parseYouTube(text) {
+    var items = [], parts = String(text).split('<entry>'), i, e, title, vid;
+    for (i = 1; i < parts.length && items.length < 5; i++) {
+      e = parts[i].split('</entry>')[0];
+      title = tagText(e, 'title');
+      vid = tagText(e, 'yt:videoId');
+      if (!title) continue;
+      items.push({ title: title.slice(0, 200), videoId: vid.slice(0, 20), published: isoOrEmpty(tagText(e, 'published')),
+                   isShort: /\/shorts\//.test(e) });
+    }
+    if (!items.length && String(text).indexOf('<feed') === -1) throw new Error('bad-feed');
+    return { channel: tagText(String(text).split('<entry>')[0], 'title').slice(0, 80), items: items };
+  }
+  function parseCisa(text) {
+    var items = [], parts = String(text).split('<item>'), i, e, title;
+    for (i = 1; i < parts.length && items.length < 6; i++) {
+      e = parts[i].split('</item>')[0];
+      title = tagText(e, 'title');
+      if (!title) continue;
+      items.push({ title: title.slice(0, 200), published: isoOrEmpty(tagText(e, 'pubDate')) });
+    }
+    if (!items.length && String(text).indexOf('<rss') === -1) throw new Error('bad-feed');
+    return { items: items };
+  }
+
+  var live = {
+    weather: { data: null, fetchedAt: 0, triedAt: 0, error: '', busy: false, waiters: [] },
+    youtube: { data: null, fetchedAt: 0, triedAt: 0, error: '', busy: false, waiters: [] },
+    cisa:    { data: null, fetchedAt: 0, triedAt: 0, error: '', busy: false, waiters: [] }
+  };
+  var PARSERS = { weather: parseWeather, youtube: parseYouTube, cisa: parseCisa };
+
+  function refreshSource(name, done) {
+    var s = live[name];
+    s.waiters.push(done);
+    if (s.busy) return;
+    s.busy = true;
+    s.triedAt = Date.now();
+    fetchText(SOURCES[name], function (err, text) {
+      if (!err) {
+        try { s.data = PARSERS[name](text); s.fetchedAt = Date.now(); s.error = ''; }
+        catch (e) { err = e; }
+      }
+      if (err) s.error = errText(err);
+      s.busy = false;
+      var w = s.waiters; s.waiters = [];
+      for (var i = 0; i < w.length; i++) { try { w[i](); } catch (e2) {} }
+    });
+  }
+  function sourceState(name) {
+    var s = live[name];
+    var fresh = s.data && (Date.now() - s.fetchedAt) < LIVE_TTL_MS && !s.error;
+    return { ok: !!s.data, stale: !!s.data && !fresh, fetchedAt: s.fetchedAt || null, error: s.error || '', data: s.data };
+  }
+  function getLive(done) {
+    var names = ['weather', 'youtube', 'cisa'], pending = 0, i;
+    function fin() {
+      if (--pending > 0) return;
+      done({ ok: true, service: VERSION, now: Date.now(), ttlMs: LIVE_TTL_MS,
+             weather: sourceState('weather'), youtube: sourceState('youtube'), cisa: sourceState('cisa'),
+             back: returnStatus });
+    }
+    for (i = 0; i < names.length; i++) {
+      var s = live[names[i]];
+      var age = Date.now() - (s.error ? s.triedAt : s.fetchedAt);
+      if (s.busy || !s.triedAt || age >= LIVE_TTL_MS || (s.error && age >= 60 * 1000)) { pending++; refreshSource(names[i], fin); }
+    }
+    pending++; fin();
+  }
+
+  /* ======================= Return to the deck (v1.0.4) =======================
+   * When an app opened from the deck is CLOSED, bring TizenBrew (showing the
+   * deck) back to the front, so Back out of YouTube lands on the deck instead
+   * of Samsung's home screen.
+   *
+   * Careful on purpose:
+   *   - only armed by a successful /launch from the deck, for that one app
+   *   - acts only when that app is no longer running (closed). If the app is
+   *     still running but hidden (for example after the Home button, or after
+   *     switching to an HDMI input), nothing happens, so normal TV use and the
+   *     HDMI streaming setup are left alone
+   *   - if another app is on screen when the launched app closes, nothing happens
+   *   - never sends keys, never closes apps, never touches inputs or HDMI
+   *   - gives up after 6 hours
+   * Uses tizen.application.getAppsContext / launch, the same approach as the
+   * dock-launcher-tizen TizenBrew module. */
+  var TIZENBREW_ID = 'xvvl3S1bvH.TizenBrewStandalone';
+  var DECK_MODULE = { moduleName: 'CreigT/creignificent-command-deck', moduleType: 'gh' };
+  var WATCH_MS = 1500, CONFIRM_MS = 1500, ARM_MAX_MS = 6 * 60 * 60 * 1000, SEEN_TIMEOUT_MS = 90 * 1000;
+  var armedReturn = null;   /* { name, ids, tizenIds, armedAt, seenRunning } */
+  var watchTimer = null, confirming = false;
+  var returnStatus = { supported: false, armed: '', seenRunning: false, returns: 0, last: '' };
+
+  function retNote(msg) { returnStatus.last = new Date().toTimeString().slice(0, 8) + ' ' + msg; }
+
+  function runningContexts(done) {
+    if (!hasTizen() || typeof tizen.application.getAppsContext !== 'function') return done(new Error('no-context'));
+    var called = false;
+    function once(e, list) { if (!called) { called = true; done(e, list); } }
+    try { tizen.application.getAppsContext(function (l) { once(null, l || []); }, function (e) { once(e || new Error('ctx')); }); }
+    catch (e) { once(e); }
+    setTimeout(function () { once(new Error('ctx-timeout')); }, 4000);
+  }
+
+  function tvRunning(id, done) {
+    tvApi('GET', id, function (err, status, app) {
+      if (err || status !== 200 || !app) return done(null, null);
+      done(!!app.running, !!app.visible);
+    });
+  }
+
+  /* Is the armed app running? true / false / null (unknown). */
+  function armedAppRunning(a, done) {
+    runningContexts(function (err, ctxs) {
+      if (!err && ctxs) {
+        var i, j;
+        for (i = 0; i < ctxs.length; i++) {
+          for (j = 0; j < a.tizenIds.length; j++) if (ctxs[i] && ctxs[i].appId === a.tizenIds[j]) return done(true, ctxs);
+        }
+        return done(false, ctxs);
+      }
+      /* No context list: ask the TV API about the store IDs. */
+      var ids = a.ids.slice(), seen = false, unknown = false;
+      (function next(i) {
+        if (i >= ids.length) return done(seen ? true : (unknown ? null : false), null);
+        tvRunning(ids[i], function (running) {
+          if (running === true) seen = true;
+          if (running === null) unknown = true;
+          next(i + 1);
+        });
+      })(0);
+    });
+  }
+
+  function otherAppOnScreen(done) {
+    /* Store apps report "visible" through the TV API. If any deck app other than
+       the closed one is visible, someone is using it: do not interrupt. */
+    var names = [], n;
+    for (n in APPS) if (Object.prototype.hasOwnProperty.call(APPS, n) && (!armedReturn || n !== armedReturn.name)) names.push(n);
+    var found = false;
+    (function nextName(i) {
+      if (found || i >= names.length) return done(found);
+      var ids = APPS[names[i]].ids.slice();
+      (function nextId(j) {
+        if (j >= ids.length) return nextName(i + 1);
+        tvRunning(ids[j], function (running, visible) {
+          if (running && visible) { found = true; return done(true); }
+          nextId(j + 1);
+        });
+      })(0);
+    })(0);
+  }
+
+  function bringDeckBack(why) {
+    if (!hasTizen()) { retNote('cannot return: no tizen'); return; }
+    function plain() {
+      try {
+        tizen.application.launch(TIZENBREW_ID, function () { returnStatus.returns++; retNote('returned to deck (' + why + ', launch)'); },
+          function (e) { retNote('return failed: ' + errText(e)); });
+      } catch (e) { retNote('return failed: ' + errText(e)); }
+    }
+    try {
+      /* On Tizen these constructors are globals; accept tizen.* too. */
+      var CtlData = typeof ApplicationControlData === 'function' ? ApplicationControlData : tizen.ApplicationControlData;
+      var Ctl = typeof ApplicationControl === 'function' ? ApplicationControl : tizen.ApplicationControl;
+      if (typeof CtlData !== 'function' || typeof Ctl !== 'function') return plain();
+      var data = [new CtlData('module', [JSON.stringify(DECK_MODULE)])];
+      var ctl = new Ctl('http://tizen.org/appcontrol/operation/default', null, null, null, data);
+      tizen.application.launchAppControl(ctl, TIZENBREW_ID,
+        function () { returnStatus.returns++; retNote('returned to deck (' + why + ', module)'); },
+        function () { plain(); });
+    } catch (e) { plain(); }
+  }
+
+  function disarm(why) {
+    armedReturn = null;
+    returnStatus.armed = ''; returnStatus.seenRunning = false;
+    if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
+    if (why) retNote(why);
+  }
+
+  function watchTick() {
+    var a = armedReturn;
+    if (!a || confirming) return;
+    if (Date.now() - a.armedAt > ARM_MAX_MS) return disarm('return watch ended after 6 hours');
+    armedAppRunning(a, function (running) {
+      if (armedReturn !== a) return;
+      if (running === true) {
+        if (!a.seenRunning) { a.seenRunning = true; returnStatus.seenRunning = true; retNote(a.name + ' running'); }
+        return;
+      }
+      if (running === null) return;
+      if (!a.seenRunning) {
+        if (Date.now() - a.armedAt > SEEN_TIMEOUT_MS) disarm(a.name + ' never seen running');
+        return;
+      }
+      /* It was running and now it is not: confirm after a short wait. */
+      confirming = true;
+      setTimeout(function () {
+        if (armedReturn !== a) { confirming = false; return; }
+        armedAppRunning(a, function (again) {
+          if (armedReturn !== a) { confirming = false; return; }
+          if (again !== false) { confirming = false; return; }
+          otherAppOnScreen(function (other) {
+            confirming = false;
+            if (armedReturn !== a) return;
+            var name = a.name;
+            disarm('');
+            if (other) return retNote(name + ' closed, another app is on screen: left alone');
+            bringDeckBack(name + ' closed');
+          });
+        });
+      }, CONFIRM_MS);
+    });
+  }
+
+  function armReturn(name, launchedId) {
+    if (!hasTizen()) { returnStatus.supported = false; return; }
+    returnStatus.supported = true;
+    var app = APPS[name];
+    var a = { name: name, ids: app.ids.slice(), tizenIds: app.ids.slice(), armedAt: Date.now(), seenRunning: false };
+    if (launchedId && a.tizenIds.indexOf(launchedId) === -1) a.tizenIds.push(launchedId);
+    armedReturn = a;
+    confirming = false;
+    returnStatus.armed = name; returnStatus.seenRunning = false;
+    retNote('watching ' + name);
+    /* Learn the installed Tizen app ID (context lists use it, which can differ from the store ID). */
+    installedApps(function (err, list) {
+      if (armedReturn !== a || err || !list) return;
+      var found = pickInstalled(list, app);
+      if (found && a.tizenIds.indexOf(found) === -1) a.tizenIds.push(found);
+    });
+    if (!watchTimer) watchTimer = setInterval(watchTick, WATCH_MS);
+  }
+
   /* ---------- HTTP ---------- */
   var busy = false;
   var server = http.createServer(function (req, res) {
@@ -230,8 +568,16 @@
       return openApp(name, function (result) {
         busy = false;
         result.service = VERSION;
+        if (result.ok) { try { armReturn(name, result.id); } catch (e) { retNote('arm failed: ' + errText(e)); } }
         send(req, res, 200, result);
       });
+    }
+    if (q.pathname === '/live') {
+      return getLive(function (body) { send(req, res, 200, body); });
+    }
+    if (q.pathname === '/return') {
+      returnStatus.supported = hasTizen();
+      return send(req, res, 200, { ok: true, service: VERSION, back: returnStatus });
     }
     send(req, res, 404, { ok: false, error: 'no-such-route' });
   }

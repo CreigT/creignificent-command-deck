@@ -45,10 +45,10 @@
     {name:'Settings',label:'TV preferences',cls:'',icon:'settings',kind:'settings'}
   ];
   var business=[
-    {name:'Terrence AI Hub',icon:'video',color:'#ff6b6b',preview:'YouTube channel · Sample data',body:'<div class="stream-status"><span class="dot"></span>Status: Sample status</div><div class="inset"><div class="meta">YouTube · Next stream</div><strong>Sample stream schedule</strong></div>'},
-    {name:'@CryptoMentionss',icon:'post',color:'#6ee7f2',preview:'Latest post · Sample data',body:'<div class="meta">Latest post</div><div class="post">Your latest post will appear here.</div><div class="post-meta">Sample post text</div>'},
-    {name:'Today',icon:'calendar',color:'#00e5a0',preview:'Tasks and calendar · Sample data',body:'<div class="todo"><span class="check"></span>Sample task<span class="kind">To-do</span></div><div class="todo"><span class="check"></span>Sample calendar event<span class="kind">Calendar</span></div><div class="todo"><span class="check"></span>Sample reminder<span class="kind">To-do</span></div>'},
-    {name:'Creignificent pulse',icon:'pulse',color:'#ffd93d',preview:'Business activity · Sample data',body:'<div class="stats"><div class="stat"><b class="c-green">--</b><span>Leads</span></div><div class="stat"><b class="c-red">--</b><span>Quotes due</span></div><div class="stat"><b class="c-yellow">--</b><span>Builds</span></div></div><div class="pulse-note">Sample activity · No live data connected</div>'}
+    {name:'Terrence AI Hub',icon:'video',color:'#ff6b6b',key:'hub'},
+    {name:'@CryptoMentionss',icon:'post',color:'#6ee7f2',key:'x'},
+    {name:'Today',icon:'calendar',color:'#00e5a0',key:'today'},
+    {name:'Creignificent pulse',icon:'pulse',color:'#ffd93d',key:'pulse'}
   ];
 
   var rows=[[],[],[],[],[]];
@@ -79,10 +79,11 @@
   var ybadge=document.querySelector('.yt-badge');if(ybadge)ybadge.style.color='#fff';
 
   business.forEach(function(d){
-    var b=el('button','biz','<span class="biz-title"><span class="b-icon">'+svg(d.icon)+'</span><span class="btitle" role="heading" aria-level="2"></span><span class="sample">SAMPLE</span></span><span class="biz-body">'+d.body+'</span><span class="biz-open"></span>');
+    var b=el('button','biz','<span class="biz-title"><span class="b-icon">'+svg(d.icon)+'</span><span class="btitle" role="heading" aria-level="2"></span><span class="badge"></span></span><span class="biz-body"></span><span class="biz-open"></span>');
     b.style.setProperty('--c',d.color);
-    b.querySelector('.btitle').textContent=d.name;b.querySelector('.biz-open').textContent='OK · '+d.preview;
-    d.kind='sample';
+    b.querySelector('.btitle').textContent=d.name;
+    d.kind='card';
+    d.btn=b;
     $('bizCards').appendChild(register(b,3,d));
   });
   rows=rows.filter(function(r){return r.length});
@@ -267,7 +268,7 @@
     else if(d.kind==='hdmi')openHdmi(d.name);
     else if(d.kind==='usb')openUsb();
     else if(d.kind==='settings')showDialog('Settings','Use the Settings button on your TV remote to change TV settings. This dashboard does not change any TV settings.');
-    else showDialog(d.name,'Sample data only. No live data is connected yet.');
+    else showDialog(d.name,cardDialogText(d));
   }
 
   /* ---------- USB Music ---------- */
@@ -497,9 +498,160 @@
   }
   updateClock();setInterval(updateClock,1000);
 
-  var tickerItems=['Sample update · Leads activity','Sample update · Next stream','Sample update · Quotes due','Sample update · Build status','Sample update · Today\'s calendar'];
-  function tickerGroup(){var g=el('div','ticker-group');tickerItems.forEach(function(t){var s=el('span','ticker-item');s.textContent=t;g.appendChild(s)});return g}
-  $('ticker').appendChild(tickerGroup());var g2=tickerGroup();g2.setAttribute('aria-hidden','true');$('ticker').appendChild(g2);
+  /* ---------- Live data (v1.0.4) ----------
+   * The page asks the helper service (127.0.0.1:18103) for /live. The service
+   * fetches public, keyless sources: Open-Meteo weather for Fontana, CA, the
+   * Terrence AI Hub YouTube RSS feed, and CISA advisories. Cards that need a
+   * private login (X posts, calendar and tasks, business numbers) say
+   * "Not connected" instead of showing sample data. */
+  var liveState={loaded:false,resp:null,err:''};
+  var LIVE_REFRESH_MS=15*60*1000;
+  var WMO={0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Snow showers',95:'Thunderstorm',96:'Thunderstorm with hail',99:'Thunderstorm with hail'};
+  function wmo(c){return WMO[c]||'Conditions unavailable'}
+  function ptTime(ms){
+    if(!ms)return '';
+    try{var p={},parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit',hour12:true}).formatToParts(new Date(ms));parts.forEach(function(x){p[x.type]=x.value});return p.hour+':'+p.minute+' '+p.dayPeriod}
+    catch(e){var d=new Date(ms);return d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
+  }
+  function ptDay(iso){
+    if(!iso)return '';
+    var t=Date.parse(iso);if(isNaN(t))return '';
+    return new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',year:'numeric'}).format(new Date(t));
+  }
+  function clear(n){while(n.firstChild)n.removeChild(n.firstChild)}
+  function add(parent,tag,cls,text){var e=el(tag,cls);if(text!==undefined)e.textContent=text;parent.appendChild(e);return e}
+
+  function renderWeather(){
+    var box=$('weather'),val=$('wval'),sub=$('wsub');
+    var w=liveState.resp&&liveState.resp.weather;
+    clear(sub);
+    if(w&&w.ok&&w.data){
+      var d=w.data;
+      box.classList.remove('offline');
+      var line=d.tempF+'°F · '+wmo(d.code);
+      val.textContent=line;
+      var hl=[];
+      if(d.highF!==null&&d.highF!==undefined)hl.push('H '+d.highF+'°');
+      if(d.lowF!==null&&d.lowF!==undefined)hl.push('L '+d.lowF+'°');
+      sub.textContent=(hl.length?hl.join('  ')+' · ':'')+(w.stale?'Offline · last update ':'Updated ')+ptTime(w.fetchedAt);
+      box.setAttribute('aria-label','Fontana, CA weather: '+line+(hl.length?', '+hl.join(', '):''));
+      return;
+    }
+    box.classList.add('offline');
+    if(!liveState.loaded){val.textContent='Weather loading…';box.classList.remove('offline');return;}
+    val.textContent='Weather unavailable';
+    sub.textContent=inTizenBrew()?'Offline · retrying':'Live weather needs the TizenBrew helper';
+    box.setAttribute('aria-label','Fontana, CA weather unavailable');
+  }
+
+  function setBadge(b,state){
+    var badge=b.querySelector('.badge');
+    badge.className=state==='live'?'badge badge-live':(state==='off'?'badge badge-off':'badge');
+    badge.textContent=state==='live'?'LIVE':(state==='off'?'NOT CONNECTED':'');
+  }
+  function feedState(f){
+    if(!liveState.loaded)return 'loading';
+    if(f&&f.ok&&f.data)return 'ok';
+    return 'unavailable';
+  }
+  function feedNote(f,source){
+    if(!f||!f.fetchedAt)return source;
+    return source+' · '+(f.stale?'offline, last update ':'updated ')+ptTime(f.fetchedAt);
+  }
+
+  function renderCards(){
+    var r=liveState.resp||{};
+    business.forEach(function(d){
+      var b=d.btn,body=b.querySelector('.biz-body'),open=b.querySelector('.biz-open');
+      clear(body);
+      if(d.key==='hub'){
+        var f=r.youtube,st=feedState(f);
+        if(st==='ok'&&f.data.items.length){
+          var v=f.data.items[0];
+          setBadge(b,'live');
+          add(body,'div','meta',v.isShort?'Latest upload · Short':'Latest upload');
+          add(body,'div','card-title',v.title);
+          add(body,'div','card-note',(v.published?'Published '+ptDay(v.published)+' · ':'')+feedNote(f,'YouTube'));
+          d.preview='Latest upload';
+        }else if(st==='ok'){
+          setBadge(b,'live');
+          add(body,'div','card-title','No public uploads yet');
+          add(body,'div','card-note',feedNote(f,'YouTube'));
+          d.preview='YouTube channel';
+        }else{
+          setBadge(b,'');
+          add(body,'div','card-title',st==='loading'?'Loading latest upload…':'YouTube feed unavailable');
+          add(body,'div','card-note',st==='loading'?'':(inTizenBrew()?'Offline · retrying automatically':'Live data needs the TizenBrew helper'));
+          d.preview='YouTube channel';
+        }
+      }else if(d.key==='x'){
+        setBadge(b,'off');
+        add(body,'div','meta','Latest post');
+        add(body,'div','card-title','Not connected');
+        add(body,'div','card-note','X requires a signed-in API for posts. No public feed without a key is available.');
+        d.preview='Not connected';
+      }else if(d.key==='today'){
+        var now=new Date(),tz='America/Los_Angeles';
+        setBadge(b,'live');
+        add(body,'div','meta',new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'long'}).format(now));
+        add(body,'div','today-big',new Intl.DateTimeFormat('en-US',{timeZone:tz,month:'long',day:'numeric',year:'numeric'}).format(now));
+        add(body,'div','card-note','Calendar and tasks: Not connected');
+        d.preview='Date · calendar not connected';
+      }else if(d.key==='pulse'){
+        setBadge(b,'off');
+        var stats=add(body,'div','stats');
+        ['Leads','Quotes due','Builds'].forEach(function(lbl){var s=add(stats,'div','stat');add(s,'b','','--');add(s,'span','',lbl)});
+        add(body,'div','pulse-note','Not connected · business numbers are private and no live source is linked');
+        d.preview='Not connected';
+      }
+      open.textContent='OK · '+d.preview;
+    });
+    if(current&&current._data&&current._data.kind==='card')$('heroText').textContent=current._data.name+' · '+current._data.preview;
+  }
+
+  function cardDialogText(d){
+    var r=liveState.resp||{};
+    if(d.key==='hub'){
+      var f=r.youtube;
+      if(f&&f.ok&&f.data&&f.data.items.length){
+        return f.data.items.slice(0,3).map(function(v){return v.title+(v.published?' ('+ptDay(v.published)+')':'')}).join('  ·  ');
+      }
+      return feedState(f)==='loading'?'Loading the latest uploads…':'The YouTube feed is unavailable right now.';
+    }
+    if(d.key==='x')return 'Not connected. Showing the latest @CryptoMentionss post needs an X API login, and no key is stored on this TV.';
+    if(d.key==='today')return 'Shows today\'s date. Calendar events and tasks are not connected.';
+    if(d.key==='pulse')return 'Not connected. Leads, quotes and builds are private business numbers, and no live source is linked.';
+    return '';
+  }
+
+  function renderTicker(){
+    var r=liveState.resp||{},items=[];
+    var w=r.weather;
+    if(w&&w.ok&&w.data)items.push('Fontana '+w.data.tempF+'°F, '+wmo(w.data.code)+(w.stale?' (last update '+ptTime(w.fetchedAt)+')':''));
+    var y=r.youtube;
+    if(y&&y.ok&&y.data)y.data.items.slice(0,3).forEach(function(v){items.push('Terrence AI Hub: '+v.title)});
+    var c=r.cisa;
+    if(c&&c.ok&&c.data)c.data.items.slice(0,5).forEach(function(a){items.push('CISA: '+a.title+(a.published?' ('+ptDay(a.published)+')':''));})
+    if(!items.length)items.push(liveState.loaded?(inTizenBrew()?'Live updates unavailable · offline':'Live updates need the TizenBrew helper'):'Loading live updates…');
+    var t=$('ticker');clear(t);
+    function group(){var g=el('div','ticker-group');items.forEach(function(x){add(g,'span','ticker-item',x)});return g}
+    t.appendChild(group());var g2=group();g2.setAttribute('aria-hidden','true');t.appendChild(g2);
+  }
+
+  function renderLive(){renderWeather();renderCards();renderTicker();}
+  function loadLive(){
+    if(!inTizenBrew()){liveState.loaded=true;liveState.resp=null;renderLive();return;}
+    svcRequest('/live',function(err,status,j){
+      liveState.loaded=true;
+      if(!err&&status===200&&j&&j.ok){liveState.resp=j;liveState.err='';}
+      else{liveState.resp=null;liveState.err=err||String(status);}
+      renderLive();
+    });
+  }
+  renderLive();
+  loadLive();
+  setInterval(loadLive,LIVE_REFRESH_MS);
+  setInterval(function(){renderCards()},60*1000);
 
   function fit(){
     var s=Math.min(window.innerWidth/1920,window.innerHeight/1080);
