@@ -62,7 +62,7 @@
     root.hidden = true;
     root.innerHTML =
       '<div class="cb-head">' +
-        '<div class="cb-title"><span class="cb-page">PAGE 2</span><h1>Contract Board</h1><span class="cb-sub">Open federal opportunities from SAM.gov</span></div>' +
+        '<div class="cb-title"><span class="cb-page">PAGE 2</span><h1>Contract Board</h1><span class="cb-sub">Federal, California state and Inland Empire local bids</span></div>' +
         '<div class="cb-status" id="cbStatus"></div>' +
       '</div>' +
       '<div class="cb-main">' +
@@ -73,6 +73,7 @@
         '<div class="cb-detail" id="cbDetail"></div>' +
       '</div>' +
       '<div class="cb-foot"><div>Sponsored by <strong>CREIGNIFICENT LLC</strong></div>' +
+        '<div class="cb-sources" id="cbSources"></div>' +
         '<div class="cb-hint">Up / Down to choose <span>&middot;</span> Left / Right to switch list <span>&middot;</span> Back or Blue key to return to the deck</div></div>';
     document.getElementById('stage').appendChild(root);
   }
@@ -210,6 +211,34 @@
     return { text: s, cls: 'ok' };
   }
 
+  function levelOf(it) {
+    return it.level === 'state' ? 'state' : (it.level === 'local' ? 'local' : 'federal');
+  }
+  function levelLabel(it) {
+    var l = levelOf(it);
+    return l === 'state' ? 'State' : (l === 'local' ? 'Local' : 'Federal');
+  }
+  var LEVEL_RANK = { local: 0, state: 1, federal: 2 };
+  /* Region tier: SoCal 0, California 1, elsewhere 2. Older federal AI rows have no
+     regionTier, so it is read from their location badge. */
+  function tierOf(it, sec) {
+    if (typeof it.regionTier === 'number') return it.regionTier;
+    if (sec === 'primary') return 0;
+    var b = locationBadge(it);
+    return b === 'SoCal' ? 0 : (b === 'California' ? 1 : 2);
+  }
+
+  function sourcesLine() {
+    var d = data(), out = [], i, s;
+    if (!d) return '';
+    if (!d.sources || !d.sources.length) return 'SAM.gov: ok';
+    for (i = 0; i < d.sources.length; i++) {
+      s = d.sources[i];
+      out.push(s.name + ': ' + (s.status === 'ok' ? 'ok' : 'unavailable'));
+    }
+    return out.join(' \u00b7 ');
+  }
+
   function locationBadge(it) {
     if (it.locationBadge) return it.locationBadge;
     if (it._section === 'primary' && !it.locationBadge && typeof it.regionTier !== 'number') {
@@ -245,6 +274,7 @@
     var meta = el('div', 'cb-row-meta');
     var loc = locationBadge(it);
     var locCls = loc === 'SoCal' ? ' cb-loc-socal' : (loc === 'California' ? ' cb-loc-ca' : '');
+    meta.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
     meta.appendChild(el('span', 'cb-badge cb-loc' + locCls, loc));
     var sa = shortSetAside(it.setAside);
     meta.appendChild(el('span', 'cb-badge cb-set' + (sa === 'No set-aside' ? ' cb-set-none' : ''), sa));
@@ -289,7 +319,11 @@
     if (sel >= items.length) sel = items.length - 1;
     var it = items[sel], di = daysInfo(it.deadline);
     var detailLabel = it._section === 'primary' ? (locationBadge(it) === 'SoCal' ? 'Southern California janitorial' : 'Janitorial · ' + locationBadge(it)) : 'AI and cybersecurity';
-    box.appendChild(el('div', 'cb-d-label', detailLabel));
+    var lab = el('div', 'cb-d-label');
+    lab.appendChild(el('span', 'cb-d-label-text', detailLabel));
+    lab.appendChild(document.createTextNode(' '));
+    lab.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
+    box.appendChild(lab);
     box.appendChild(el('div', 'cb-d-title', it.title));
     var grid = el('div', 'cb-d-grid');
     function kv(k, v, cls) { var w = el('div', 'cb-kv'); w.appendChild(el('div', 'cb-k', k)); w.appendChild(el('div', 'cb-v' + (cls ? ' ' + cls : ''), v || 'Not listed')); grid.appendChild(w); }
@@ -304,10 +338,10 @@
     box.appendChild(grid);
     var q = el('div', 'cb-qr');
     var svg = qrSvg(it.url);
-    if (svg) { q.innerHTML = svg; q.setAttribute('aria-label', 'QR code for the SAM.gov notice'); }
+    if (svg) { q.innerHTML = svg; q.setAttribute('aria-label', 'QR code for the bid page on ' + (it.source || 'SAM.gov')); }
     else q.appendChild(el('div', 'cb-detail-empty', 'QR code unavailable'));
     box.appendChild(q);
-    box.appendChild(el('div', 'cb-qr-note', 'Scan to open this notice on SAM.gov'));
+    box.appendChild(el('div', 'cb-qr-note', 'Scan to open this bid on ' + (it.source || 'SAM.gov')));
     box.appendChild(el('div', 'cb-url', it.url));
   }
 
@@ -351,6 +385,8 @@
     var s = document.getElementById('cbStatus');
     s.textContent = st.text;
     s.className = 'cb-status ' + st.cls;
+    var srcLine = document.getElementById('cbSources');
+    if (srcLine) srcLine.textContent = sourcesLine();
     var p = [], q = [];
     items = [];
     if (d) {
@@ -367,11 +403,10 @@
         });
         out = dedupe(out);
         out.sort(function (a, b) {
-          if (sec === 'primary') {
-            var ta = typeof a.regionTier === 'number' ? a.regionTier : 0;
-            var tb = typeof b.regionTier === 'number' ? b.regionTier : 0;
-            if (ta !== tb) return ta - tb;
-          }
+          var ta = tierOf(a, sec), tb = tierOf(b, sec);
+          if (ta !== tb) return ta - tb;
+          var la = LEVEL_RANK[levelOf(a)], lb = LEVEL_RANK[levelOf(b)];
+          if (la !== lb) return la - lb;
           return Date.parse(a.deadline) - Date.parse(b.deadline);
         });
         return out;

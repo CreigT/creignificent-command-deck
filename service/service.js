@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.2.0).
+ * CREIGNIFICENT Command Deck helper service (v1.3.0).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -40,7 +40,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -402,14 +402,32 @@
   function str(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
   function cleanItem(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
-    var url = str(x.url, 200);
-    if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
-    var item = { id: str(x.id, 40), sol: str(x.sol, 60), posted: str(x.posted, 25), title: str(x.title, 180), agency: str(x.agency, 80), department: str(x.department, 80),
+    var url = str(x.url, 300);
+    var level = x.level === 'state' || x.level === 'local' ? x.level : 'federal';
+    if (level === 'federal') {
+      if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
+    } else if (!STATE_LOCAL_URL.test(url)) {
+      return null; /* a state or local bid without its own source link is not shown */
+    }
+    var item = { id: str(x.id, 60), level: level, source: str(x.source, 40) || (level === 'federal' ? 'SAM.gov' : ''), sol: str(x.sol, 60), posted: str(x.posted, 25), title: str(x.title, 180), agency: str(x.agency, 80), department: str(x.department, 80),
              setAside: str(x.setAside, 120), city: str(x.city, 60), state: str(x.state, 4), deadline: str(x.deadline, 32),
              type: str(x.type, 40), naics: str(x.naics, 8), psc: str(x.psc, 6), url: url };
     if (x.regionTier === 0 || x.regionTier === 1 || x.regionTier === 2) item.regionTier = x.regionTier;
     if (typeof x.locationBadge === 'string' && x.locationBadge) item.locationBadge = str(x.locationBadge, 16);
     return item;
+  }
+  /* v1.3.0: state and local bid pages the QR code may open. */
+  var STATE_LOCAL_URL = /^https:\/\/(?:caleprocure\.ca\.gov\/|epro\.sbcounty\.gov\/|www\.rialtoca\.gov\/|www\.coltonca\.gov\/)/;
+  function cleanSources(a) {
+    var out = [], i, x;
+    if (!a || typeof a.length !== 'number') return out;
+    for (i = 0; i < a.length && out.length < 12; i++) {
+      x = a[i];
+      if (!x || typeof x !== 'object' || typeof x.name !== 'string') continue;
+      out.push({ id: str(x.id, 30), name: str(x.name, 40), level: str(x.level, 10),
+                 status: x.status === 'ok' ? 'ok' : 'unavailable' });
+    }
+    return out;
   }
   function cleanList(a, max) {
     var out = [], i, c;
@@ -420,7 +438,7 @@
   function parseContracts(text) {
     var j = JSON.parse(text);
     if (!j || j.schema !== 1 || typeof j.generatedAt !== 'string' || isNaN(Date.parse(j.generatedAt))) throw new Error('bad-contracts');
-    var p = cleanList(j.primary, 40), s = cleanList(j.secondary, 15);
+    var p = cleanList(j.primary, 60), s = cleanList(j.secondary, 40);
     if (!j.primary || typeof j.primary.length !== 'number' || !j.secondary || typeof j.secondary.length !== 'number') throw new Error('bad-contracts');
     var counts = j.counts && typeof j.counts === 'object' ? j.counts : {};
     var outCounts = { primary: p.length, secondaryShown: s.length,
@@ -429,8 +447,10 @@
     ['primaryTotal', 'janitorialSocal', 'janitorialCalifornia', 'janitorialNationwideSetAside'].forEach(function (k) {
       if (typeof counts[k] === 'number' && isFinite(counts[k]) && counts[k] >= 0) outCounts[k] = counts[k];
     });
-    return { generatedAt: j.generatedAt, source: str(j.source, 100) || 'SAM.gov',
+    var result = { generatedAt: j.generatedAt, source: str(j.source, 100) || 'SAM.gov',
              counts: outCounts, primary: p, secondary: s };
+    if (j.sources) result.sources = cleanSources(j.sources);
+    return result;
   }
 
   function refreshContracts(done) {

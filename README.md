@@ -53,6 +53,16 @@ Honest failure: if a refresh fails, the last good reading stays on screen marked
 
 Outside TizenBrew, for example in a desktop browser preview, the helper service is not running, so live data shows as unavailable.
 
+## Contract Board: state and local bids (v1.3.0)
+
+- The Contract Board now lists **California state bids** from Cal eProcure (the California State Contracts Register) and **Inland Empire local bids** from San Bernardino County ePro and the City of Rialto and City of Colton bid postings, next to the federal SAM.gov bids.
+- Each row and the detail panel show a level badge: **Federal**, **State** or **Local**. The QR code opens that bid's own page on its source site.
+- The footer shows a source status line, for example SAM.gov: ok, Cal eProcure: ok, SB County: unavailable (separated by dots). Each source is read separately; if one cannot be read, the others are still published and that source says unavailable.
+- Sorting stays region tier first (SoCal, then the rest of California, then elsewhere), then Local, State, Federal, then deadline, so local and state Southern California bids come first.
+- Sources are public pages that need no login. Fontana, Ontario, the City of Riverside and Rancho Cucamonga use PlanetBids, whose data service refuses direct access, and Riverside County's purchasing site answers with a Cloudflare check, so those are not used. BidNet Direct is an aggregator that repeats the official sources and is not used.
+- scripts/state_local_bids.py runs after scripts/contract_board_filter.py in the daily workflow. Each item gets a level (federal, state or local) and a source, and the file gets a sources list with each source's status.
+- After updating to v1.3.0, run the **Contract Board data** workflow manually to publish the state and local bids immediately; otherwise it happens at the next daily run.
+
 ## Contract Board, page 2 (v1.1.0)
 
 The Command Deck has a second page, **Contract Board**. The home page stays the default and is unchanged except for one new button in the footer, **BLUE Contract Board**.
@@ -101,6 +111,7 @@ Contract Board fixes in v1.1.1: if the helper stops answering after a good load,
 |---|---|
 | `app/` | The Tizen web app, ready to import into Tizen Studio |
 | `scripts/contract_board_filter.py` | Filters the SAM.gov daily CSV into `contracts.json` for the Contract Board |
+| `scripts/state_local_bids.py` | Adds California state and Inland Empire local bids to `contracts.json` (v1.3.0) |
 | `.github/workflows/contract-board-data.yml` | Daily workflow that publishes `contracts.json` to the `data` branch |
 | `app/config.xml` | Tizen manifest: package `Crgnfcnt01`, app id `Crgnfcnt01.CommandDeck`, TV profile, 3 public privileges, CSP |
 | `app/index.html` | Page structure (look kept from the approved mockup) |

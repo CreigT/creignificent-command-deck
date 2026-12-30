@@ -273,3 +273,15 @@ footer .hint{gap:14px}
 .cb-one-empty .cb-row{height:86px;padding-top:7px;padding-bottom:7px}
 .cb-one-empty .cb-row-title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:28px;font-size:24px;line-height:28px}
 .cb-one-empty .cb-row-meta .cb-agency{display:block}
+
+/* ---------- Contract Board: Federal / State / Local badges and source status (v1.3.0) ---------- */
+.cb-level{letter-spacing:.3px}
+.cb-level-federal{color:#d6dde3;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);padding:0 7px}
+.cb-level-state{color:#fff;background:#7a4fd1}
+.cb-level-local{color:#08150f;background:#ffb547}
+.cb-d-label .cb-level{display:inline-block;margin-left:10px;padding:2px 9px;border-radius:7px;font-size:15px}
+.cb-sources{flex:1 1 auto;min-width:0;margin:0 18px;text-align:center;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c3ced7}
+.cb-foot>div:first-child,.cb-foot .cb-hint{flex:none}
+
+/* v1.3.0: Tizen 5.5 (Chromium 69) ignores flex gap, so separate the longer subtitle with a margin */
+.cb-title .cb-sub{margin-left:18px}
