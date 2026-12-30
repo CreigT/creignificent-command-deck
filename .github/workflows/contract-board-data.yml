@@ -30,14 +30,14 @@ jobs:
 
       - name: Download the SAM.gov CSV extract and filter it
         run: |
-          python3 scripts/contract_board_filter.py --janitorial-only --download --csv "$RUNNER_TEMP/ContractOpportunitiesFullCSV.csv" --out "$RUNNER_TEMP/contracts.json"
+          python3 scripts/contract_board_filter.py --download --csv "$RUNNER_TEMP/ContractOpportunitiesFullCSV.csv" --out "$RUNNER_TEMP/contracts.json"
           python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['counts'])" "$RUNNER_TEMP/contracts.json"
 
       - name: Add California state and Inland Empire local bids
         run: |
           # Each state/local source fails on its own and is recorded in contracts.json.
           # If this step itself fails, the SAM.gov data from the previous step is still published.
-          python3 scripts/state_local_bids.py --janitorial-only --contracts "$RUNNER_TEMP/contracts.json" || echo "::warning::State and local bids step failed; publishing SAM.gov data only"
+          python3 scripts/state_local_bids.py --contracts "$RUNNER_TEMP/contracts.json" || echo "::warning::State and local bids step failed; publishing SAM.gov data only"
           python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['counts']); print(d.get('sources'))" "$RUNNER_TEMP/contracts.json"
 
       - name: Add Cyber Student Opportunities
@@ -45,7 +45,7 @@ jobs:
           USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
         run: |
-          python3 scripts/student_opportunities.py --contracts "$RUNNER_TEMP/contracts.json" || echo "::warning::Cyber Student Opportunities step failed; publishing janitorial bids only"
+          python3 scripts/student_opportunities.py --contracts "$RUNNER_TEMP/contracts.json" || echo "::warning::Cyber Student Opportunities step failed; publishing contract bids only"
 
       - name: Publish contracts.json to the data branch
         env:

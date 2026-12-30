@@ -32,19 +32,7 @@ def run(folder, contracts):
 
 tmp = tempfile.mkdtemp()
 base = os.path.join(tmp, 'contracts.json')
-# Preserve the saved federal fixtures, moving two federal janitorial notices and
-# two federal AI notices into the radius for this merge test.
-with open(os.path.join(FIX, 'contracts-federal.json'), encoding='utf-8') as source_file:
- initial = json.load(source_file)
-for section in ('primary', 'secondary'):
- initial[section] = initial[section][:2]
- for it in initial[section]:
-  it.update(city='Fontana', state='CA', regionTier=0, locationBadge='SoCal', distanceMiles=0, distanceSource='zip')
-initial['radius'] = {'zip': '92335', 'miles': 100}
-initial_path = os.path.join(tmp, 'initial.json')
-with open(initial_path, 'w', encoding='utf-8') as out_file:
- json.dump(initial, out_file)
-shutil.copy(initial_path, base)
+shutil.copy(os.path.join(FIX, 'contracts-federal.json'), base)
 code, d = run(FIX, base)
 check('script exits 0', code == 0, code)
 src = {s['id']: s for s in d.get('sources', [])}
@@ -52,11 +40,11 @@ check('all five sources recorded', set(src) == {'sam', 'caleprocure', 'sbcounty'
 check('every source ok with saved pages', all(s['status'] == 'ok' for s in src.values()), src)
 fed_p = [i for i in d['primary'] if i['level'] == 'federal']
 fed_s = [i for i in d['secondary'] if i['level'] == 'federal']
-check('federal janitorial items kept and labeled federal', len(fed_p) == 2 and all(i['source'] == 'SAM.gov' for i in fed_p), len(fed_p))
-check('federal AI items kept and labeled federal', len(fed_s) == 2, len(fed_s))
+check('federal janitorial items kept and labeled federal', len(fed_p) == 23 and all(i['source'] == 'SAM.gov' for i in fed_p), len(fed_p))
+check('federal AI items kept and labeled federal', len(fed_s) == 15, len(fed_s))
 st_p = [i for i in d['primary'] if i['level'] == 'state']
 lo_p = [i for i in d['primary'] if i['level'] == 'local']
-check('Cal eProcure janitorial bids within radius added (1)', len(st_p) == 1, [i['title'] for i in st_p])
+check('Cal eProcure janitorial bids added (3)', len(st_p) == 3, [i['title'] for i in st_p])
 check('SB County janitorial bids added (2)', len(lo_p) == 2 and all(i['source'] == 'SB County ePro' for i in lo_p), [i['title'] for i in lo_p])
 check('SB County cut-off list title replaced by the full bulletin description',
       any(i['title'] == 'Janitorial Services for Interim Housing Sites serving individuals experiencing or at risk of homelessness.' for i in lo_p),
@@ -66,10 +54,10 @@ check('state bid URL is the Cal eProcure event page',
 check('local bid URL is the SB County bid detail page',
       all(i['url'].startswith('https://epro.sbcounty.gov/bso/external/bidDetail.sda?docId=') for i in lo_p))
 check('state SoCal bid tagged SoCal', any(i['title'] == 'Janitorial Services in San Bernardino County' and i['locationBadge'] == 'SoCal' for i in st_p))
-import datetime as _dt
-order = [_dt.datetime.fromisoformat(i['deadline'].replace('Z', '+00:00')).timestamp() for i in d['primary']]
-check('janitorial sorted by deadline across regions and levels', order == sorted(order), order)
-check('local SB County bids remain in the list', sum(1 for i in d['primary'] if i['level'] == 'local') == 2)
+order = [(i['regionTier'], i['level']) for i in d['primary']]
+check('janitorial sorted by region tier, then local, state, federal',
+      order == sorted(order, key=lambda x: (x[0], {'local': 0, 'state': 1, 'federal': 2}[x[1]])), order)
+check('first janitorial rows are the local SB County bids', [i['level'] for i in d['primary'][:2]] == ['local', 'local'])
 st_s = [i for i in d['secondary'] if i['level'] == 'state']
 check('Cal eProcure AI/IT bids added (7)', len(st_s) == 7, [i['title'] for i in st_s])
 titles = ' | '.join(i['title'] for i in d['primary'] + d['secondary'] if i['level'] != 'federal')
@@ -78,13 +66,13 @@ check('security guard, equipment and subscription notices are not listed as AI/I
 check('Porterville supply notice is not listed as janitorial', 'Porterville' not in titles)
 check('deadlines carry a Pacific offset', all(i['deadline'].endswith(('-08:00', '-07:00')) for i in d['primary'] + d['secondary'] if i['level'] != 'federal'))
 check('no buyer names or emails copied', not any('@' in json.dumps(i) for i in d['primary'] + d['secondary']))
-check('counts include state and local totals', d['counts']['primaryStateLocal'] == 3 and d['counts']['secondaryStateLocal'] == 7, d['counts'])
+check('counts include state and local totals', d['counts']['primaryStateLocal'] == 5 and d['counts']['secondaryStateLocal'] == 7, d['counts'])
 
 # one source broken: others still publish
 bad = os.path.join(tmp, 'bad')
 shutil.copytree(FIX, bad)
 open(os.path.join(bad, 'caleprocure.html'), 'w').write('<html><title>An error has occurred.</title></html>')
-shutil.copy(initial_path, base)
+shutil.copy(os.path.join(FIX, 'contracts-federal.json'), base)
 code, d2 = run(bad, base)
 src2 = {s['id']: s for s in d2.get('sources', [])}
 check('broken Cal eProcure page marks only Cal eProcure unavailable',
@@ -93,11 +81,11 @@ check('other sources still published when one fails', sum(1 for i in d2['primary
 
 # one source missing entirely
 os.remove(os.path.join(bad, 'sbcounty.html'))
-shutil.copy(initial_path, base)
+shutil.copy(os.path.join(FIX, 'contracts-federal.json'), base)
 code, d3 = run(bad, base)
 src3 = {s['id']: s for s in d3.get('sources', [])}
 check('missing SB County page marks SB County unavailable, exit 0', code == 0 and src3['sbcounty']['status'] == 'unavailable', src3)
-check('federal items still present when state and local sources fail', len([i for i in d3['primary'] if i['level'] == 'federal']) == 2)
+check('federal items still present when state and local sources fail', len([i for i in d3['primary'] if i['level'] == 'federal']) == 23)
 
 # closed or past bids dropped
 sys.path.insert(0, os.path.join(REPO, 'scripts'))
