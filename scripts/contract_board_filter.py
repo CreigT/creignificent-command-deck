@@ -8,10 +8,10 @@ CREIGNIFICENT LLC:
 
   primary    janitorial / custodial work (NAICS 561720, or PSC S201, or
              NAICS 561790 / 561210 / 561730 with a cleaning word in the title):
-             Southern California, then the rest of California, then US notices
-             with a small-business-type set-aside (up to 25)
-  secondary  AI, cybersecurity and related IT work, nationwide, by title
-             keyword and IT category (up to 15)
+             place of performance within 100 miles of 92335, or explicitly
+             remote work (up to 25)
+  secondary  AI, cybersecurity and related IT work by title keyword and IT
+             category, within 100 miles of 92335 or explicitly remote (up to 15)
 
 Only notices that are active, are not award notices or justifications, and have
 a response deadline in the future are kept. Repeat postings of the same
@@ -34,6 +34,11 @@ import os
 import re
 import sys
 import urllib.request
+
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
+import contract_radius as geo
 
 SOURCE_URL = ('https://sam.gov/api/prod/fileextractservices/v1/api/download/'
               'Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv')
@@ -499,7 +504,28 @@ def dedupe(items):
             chosen = dict(chosen, deadline=latest['deadline'])
         # Amendments often omit the location given in an earlier posting of the
         # same opportunity. Reuse that posting's location rather than losing it.
-        if chosen.get('locationBadge') == 'US':
+        if '_geo' in chosen:
+            chosen = dict(chosen)
+            g = dict(chosen['_geo'])
+            if not g.get('specified') or (not g.get('location') and chosen.get('state') == 'CA'
+                                          and chosen.get('city') == 'Not listed'):
+                located = [it for it in groups[root] if it.get('_geo', {}).get('location')]
+                if located:
+                    located.sort(key=lambda it: (it.get('posted') or '', it.get('id') or ''), reverse=True)
+                    src = located[0]
+                    if not g.get('specified') or src['_geo']['location'].get('state') == chosen.get('state'):
+                        g['location'] = src['_geo']['location']
+                        g['specified'] = True
+                        for field in ('city', 'state'):
+                            chosen[field] = src[field]
+            if not g.get('remote'):
+                # An amendment that omits all location details can retain the
+                # remote statement of another posting, unless it says otherwise.
+                rem = [it for it in groups[root] if it is not chosen and it.get('_geo', {}).get('remote')]
+                if rem and not g.get('specified') and latest.get('_geo', {}).get('remote'):
+                    g['remote'] = latest['_geo']['remote']
+            chosen['_geo'] = g
+        elif chosen.get('locationBadge') == 'US':
             located = [it for it in groups[root] if it.get('locationBadge') not in (None, '', 'US')]
             if located:
                 located.sort(key=lambda it: (it.get('posted') or '', it.get('id') or ''), reverse=True)
@@ -518,10 +544,43 @@ def deadline_key(it):
     return (d.timestamp() if d else 0, it.get('title') or '')
 
 
-def build(rows, now, secondary_limit=15, primary_limit=25):
+def geo_specified(row):
+    """True when the notice itself states a place of performance."""
+    if foreign(row):
+        return True
+    return bool((row.get('PopCity') or '').strip() or (row.get('PopZip') or '').strip() or
+                (row.get('PopState') or '').strip())
+
+
+def build(rows, now, secondary_limit=15, primary_limit=25, janitorial_only=False):
     stats = {'rows': 0, 'openRows': 0, 'janitorialNationwide': 0, 'primaryBeforeDedupe': 0,
              'aiCandidates': 0}
     primary, secondary = [], []
+
+    def candidate(row, dl, janitorial):
+        item = item_of(row, dl)
+        loc = geo.federal_location(row)
+        state, _ = location_of(row)
+        pop_state = geo.state_code(row.get('PopState'))
+        if loc and loc.get('state'):
+            state = loc['state']
+        elif pop_state:
+            state = pop_state
+        item['state'] = state or item['state']
+        item['locationBadge'] = ('SoCal' if loc and loc['exact'] <= geo.RADIUS_MILES and state == 'CA'
+                                 else ('California' if state == 'CA' else
+                                       (state or ('US' if not foreign(row) else 'Intl'))))
+        item['regionTier'] = 0
+        item['_geo'] = {
+            'location': loc,
+            'specified': geo_specified(row),
+            'remote': geo.remote_evidence(row.get('Title'), row.get('Description'), janitorial=janitorial),
+            'outside': bool(foreign(row) or geo.state_code(row.get('PopState')) not in ('', 'CA', 'NV', 'AZ')
+                            or (not geo.state_code(row.get('PopState')) and geo.zip5(row.get('PopZip'))
+                                and geo.zip5(row.get('PopZip'))[:1] != '9')),
+        }
+        return item
+
     for row in rows:
         stats['rows'] += 1
         if (row.get('Active') or 'Yes').strip().lower() not in ('yes', 'y', 'true', '1'):
@@ -534,32 +593,46 @@ def build(rows, now, secondary_limit=15, primary_limit=25):
         stats['openRows'] += 1
         if is_janitorial(row):
             stats['janitorialNationwide'] += 1
-            loc = janitorial_location(row)
-            if loc is not None:
-                tier, badge, state, how = loc
-                if tier < 2 or small_business_setaside(row):
-                    stats['primaryBeforeDedupe'] += 1
-                    item = item_of(row, dl, how)
-                    item.update(regionTier=tier, locationBadge=badge, state=state or item['state'])
-                    primary.append(item)
-        if is_ai_cyber(row):
+            primary.append(candidate(row, dl, True))
+        if not janitorial_only and is_ai_cyber(row):  # legacy AI/cyber bids; disabled by the daily workflow
             stats['aiCandidates'] += 1
-            item = item_of(row, dl)
-            state, source = location_of(row)
-            ok, _ = socal_location(row) if state == 'CA' else (False, '')
-            item['state'] = state or item['state']
-            item['locationBadge'] = 'SoCal' if ok else ('California' if state == 'CA' else (state or ('US' if not foreign(row) else 'Intl')))
-            secondary.append(item)
-    primary_all = dedupe(primary)
-    primary_all.sort(key=lambda x: (x['regionTier'],) + deadline_key(x))
+            secondary.append(candidate(row, dl, False))
+
+    def select(items):
+        out = []
+        excluded = {'outside': 0, 'unknown': 0}
+        for it in dedupe(items):
+            g = it.pop('_geo')
+            loc = g['location']
+            if g['remote']:
+                geo.set_remote(it)
+                out.append(it)
+            elif loc and loc['exact'] <= geo.RADIUS_MILES:
+                geo.set_location(it, loc)
+                out.append(it)
+            elif loc or g.get('outside'):
+                excluded['outside'] += 1
+            else:
+                excluded['unknown'] += 1
+        out.sort(key=deadline_key)
+        return out, excluded
+
+    primary_all, p_ex = select(primary)
+    secondary_all, s_ex = select(secondary)
+    stats['primaryBeforeDedupe'] = len(primary)
     primary = primary_all[:max(0, primary_limit)]
-    stats['primaryAfterDedupe'] = len(primary_all)
-    for tier, name in enumerate(('socal', 'california', 'nationwide')):
-        stats[name] = sum(1 for x in primary_all if x['regionTier'] == tier)
-    secondary_all = dedupe(secondary)
-    secondary_all.sort(key=deadline_key)
     secondary = secondary_all[:max(0, secondary_limit)]
+    stats['primaryAfterDedupe'] = len(primary_all)
     stats['secondaryAfterDedupe'] = len(secondary_all)
+    stats['socal'] = sum(1 for x in primary_all if x.get('state') == 'CA' and not x.get('remote'))
+    stats['california'] = 0
+    stats['nationwide'] = 0
+    stats['primaryRemote'] = sum(1 for x in primary_all if x.get('remote'))
+    stats['secondaryRemote'] = sum(1 for x in secondary_all if x.get('remote'))
+    stats['primaryOutside'] = p_ex['outside']
+    stats['primaryUnknown'] = p_ex['unknown']
+    stats['secondaryOutside'] = s_ex['outside']
+    stats['secondaryUnknown'] = s_ex['unknown']
     return primary, secondary, stats
 
 
@@ -582,6 +655,7 @@ def main():
     ap.add_argument('--now', help='override the current time (ISO), for tests')
     ap.add_argument('--secondary-limit', type=int, default=15)
     ap.add_argument('--primary-limit', type=int, default=25)
+    ap.add_argument('--janitorial-only', action='store_true', help='skip legacy AI and cybersecurity contract bids')
     a = ap.parse_args()
 
     csv_path = a.csv
@@ -605,7 +679,7 @@ def main():
         if missing:
             print('CSV is missing columns:', sorted(missing), file=sys.stderr)
             return 2
-        primary, secondary, stats = build(reader, now, a.secondary_limit, a.primary_limit)
+        primary, secondary, stats = build(reader, now, a.secondary_limit, a.primary_limit, janitorial_only=a.janitorial_only)
 
     csv_time = datetime.datetime.fromtimestamp(os.path.getmtime(csv_path), datetime.timezone.utc)
     out = {
@@ -615,13 +689,19 @@ def main():
         'generatedAt': now.replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
         'csvDownloadedAt': csv_time.replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
         'filters': {
-            'primary': 'Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210/561730 with a cleaning word), active, response deadline in the future: Southern California, rest of California, then nationwide small-business-type set-asides',
-            'secondary': 'AI, cybersecurity and related IT (IT and research NAICS or IT PSC, with a matching title keyword), nationwide, active, response deadline in the future',
+            'primary': 'Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210/561730 with a cleaning word), active, response deadline in the future: within 100 miles of Fontana, CA 92335, or explicitly remote',
+            'secondary': 'AI, cybersecurity and related IT (IT and research NAICS or IT PSC, with a matching title keyword), within 100 miles of Fontana, CA 92335 or explicitly remote, active, response deadline in the future',
         },
         'counts': {
             'rowsInExtract': stats['rows'],
             'openWithFutureDeadline': stats['openRows'],
             'janitorialNationwide': stats['janitorialNationwide'],
+            'primaryRemote': stats['primaryRemote'],
+            'secondaryRemote': stats['secondaryRemote'],
+            'primaryOutsideRadius': stats['primaryOutside'],
+            'primaryUnknownLocation': stats['primaryUnknown'],
+            'secondaryOutsideRadius': stats['secondaryOutside'],
+            'secondaryUnknownLocation': stats['secondaryUnknown'],
             'primary': len(primary),
             'primaryTotal': stats['primaryAfterDedupe'],
             'janitorialSocal': stats['socal'],
@@ -630,9 +710,12 @@ def main():
             'secondaryShown': len(secondary),
             'secondaryTotal': stats['secondaryAfterDedupe'],
         },
+        'radius': {'zip': '92335', 'miles': 100, 'distance': 'approximate straight-line miles'},
         'primary': primary,
         'secondary': secondary,
     }
+    if a.janitorial_only:
+        out['filters']['secondary'] = 'Waiting for scripts/student_opportunities.py'
     tmp = a.out + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, indent=1)

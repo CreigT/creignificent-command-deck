@@ -32,6 +32,11 @@ import sys
 import http.cookiejar
 import urllib.request
 
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
+import contract_radius as geo
+
 # Cal eProcure answers HTTP 403 to unknown user agents, so the script identifies
 # itself with a normal browser user agent string plus its own name.
 USER_AGENT = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -231,6 +236,9 @@ def caleprocure_items(page, now):
         it['setAside'] = setaside_from_title(e['title'])
         tier, badge = region_for_state(e['title'], '')
         it.update(regionTier=tier, locationBadge=badge, _section=sec)
+        for src, dest in (('location', '_location'), ('county', '_county'), ('description', '_description')):
+            if e.get(src):
+                it[dest] = e[src]
         items.append(it)
     return items, stats
 
@@ -308,6 +316,8 @@ def sbcounty_items(page, now, detail_loader):
                        detail.get('type') or 'Bid solicitation')
         it['city'] = detail.get('city') or 'San Bernardino County'
         it.update(regionTier=0, locationBadge='SoCal', _section=sec)
+        if detail.get('bulletin'):
+            it['_description'] = detail['bulletin']
         items.append(it)
     return items, stats
 
@@ -368,14 +378,77 @@ def deadline_ts(it):
 
 
 def sort_key(it, section):
-    if isinstance(it.get('regionTier'), int):
-        tier = it['regionTier']
-    elif section == 'primary':
-        tier = 0  # older federal janitorial files listed SoCal only
-    else:
-        badge = it.get('locationBadge')
-        tier = 0 if badge == 'SoCal' else (1 if badge == 'California' else 2)
-    return (tier, LEVEL_RANK.get(it.get('level', 'federal'), 2), deadline_ts(it), it.get('title', ''))
+    return (deadline_ts(it) if deadline_ts(it) else float('inf'), it.get('title', ''))
+
+
+def apply_radius(it, sec):
+    """Annotate a state or local bid for the 100-mile board, or return None."""
+    description = it.pop('_description', '')
+    location = (it.pop('_location', '') or '').strip()
+    county = (it.pop('_county', '') or '').strip()
+    janitorial = sec == 'primary'
+    if geo.remote_evidence(it.get('title', ''), description, janitorial=janitorial):
+        return geo.set_remote(it)
+
+    level = it.get('level')
+    if level == 'local':
+        city = it.get('city') or ''
+        c = geo.city_point(city, 'CA')
+        loc = geo.result(c[1], 'city', c[0]) if c else None
+        if loc is None and it.get('source') == 'SB County ePro':
+            loc = dict(geo.COUNTY['San Bernardino'])
+        if loc is None:
+            defaults = {'https://www.rialtoca.gov/': 'Rialto', 'https://www.coltonca.gov/': 'Colton'}
+            for prefix, name in defaults.items():
+                if (it.get('url') or '').startswith(prefix):
+                    c = geo.city_point(name, 'CA')
+                    if c:
+                        loc = geo.result(c[1], 'city', c[0])
+        if loc is not None and loc['exact'] <= geo.RADIUS_MILES:
+            # An explicitly named distant city in the title still matters, even
+            # when the bid comes from a local source.
+            _, status = geo.state_text_location(it.get('title', ''))
+            if status in ('outside', 'mixed'):
+                return None
+            geo.set_location(it, loc, 'CA')
+            if not c:
+                it['distanceSource'] = 'local-source'
+            return it
+        return None
+
+    if level == 'state':
+        loc, status = None, 'unknown'
+        if location:
+            loc, status = geo.state_text_location(location)
+            if status == 'unknown':
+                # Explicit location that cannot be geocoded: try county, but do
+                # not treat an unknown explicit location as a nearby one.
+                if county:
+                    loc, status = county_location(county)
+                else:
+                    status = 'unknown-explicit'
+        elif county:
+            loc, status = county_location(county)
+        else:
+            loc, status = geo.state_text_location(it.get('title', ''), description)
+        if status == 'inside' and loc:
+            geo.set_location(it, loc, 'CA')
+            if it.get('city') in (None, '', 'Not listed'):
+                it['city'] = loc['name'] + (' (from notice text)' if loc['distanceSource'] in ('title', 'description') else '')
+            return it
+        if sec == 'secondary':
+            return geo.set_statewide(it)
+        return None
+    return None
+
+
+def county_location(county):
+    name = re.sub(r'^(?:county of)\s+|\s+county$', '', county.strip(), flags=re.I)
+    for key in geo.COUNTY:
+        if key.lower() == name.lower():
+            loc = dict(geo.COUNTY[key])
+            return loc, ('inside' if key in geo.IN_RANGE_COUNTIES else 'outside')
+    return None, 'unknown-explicit'
 
 
 def load_saved(folder, name):
@@ -389,6 +462,7 @@ def main():
     ap.add_argument('--contracts', required=True, help='contracts.json written by contract_board_filter.py (updated in place)')
     ap.add_argument('--offline', help='folder of saved source pages (tests only)')
     ap.add_argument('--now', help='override the current time (ISO), for tests')
+    ap.add_argument('--janitorial-only', action='store_true', help='skip legacy AI and cybersecurity contract bids')
     a = ap.parse_args()
 
     with open(a.contracts, 'r', encoding='utf-8') as f:
@@ -419,6 +493,9 @@ def main():
                  'listed': (data.get('counts') or {}).get('rowsInExtract'),
                  'primary': len(data.get('primary') or []), 'secondary': len(data.get('secondary') or [])}]
     added = {'primary': [], 'secondary': []}
+    if a.janitorial_only:
+        data['secondary'] = []
+        data.setdefault('counts', {})['secondaryTotal'] = 0
 
     jobs = [
         ('caleprocure', 'Cal eProcure', 'state', lambda: caleprocure_items(cal_page(), now)),
@@ -434,7 +511,16 @@ def main():
         entry = {'id': sid, 'name': name, 'level': level}
         try:
             items, stats = job()
-            entry.update(status='ok', listed=stats['listed'], open=stats['open'],
+            if a.janitorial_only:
+                items = [it for it in items if it['_section'] == 'primary']
+            kept = []
+            for it in items:
+                filtered = apply_radius(it, it['_section'])
+                if filtered is not None:
+                    kept.append(filtered)
+            excluded = len(items) - len(kept)
+            items = kept
+            entry.update(status='ok', excludedByRadius=excluded, listed=stats['listed'], open=stats['open'],
                          primary=sum(1 for i in items if i['_section'] == 'primary'),
                          secondary=sum(1 for i in items if i['_section'] == 'secondary'))
             for it in items:
@@ -449,6 +535,8 @@ def main():
         data[sec] = lst
 
     counts = data.setdefault('counts', {})
+    counts['primaryRemote'] = sum(1 for i in data['primary'] if i.get('remote'))
+    counts['secondaryRemote'] = sum(1 for i in data['secondary'] if i.get('remote'))
     counts['primaryFederal'] = sum(1 for i in data['primary'] if i.get('level') == 'federal')
     counts['primaryStateLocal'] = len(data['primary']) - counts['primaryFederal']
     counts['secondaryFederal'] = sum(1 for i in data['secondary'] if i.get('level') == 'federal')

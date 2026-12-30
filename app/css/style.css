@@ -285,3 +285,17 @@ footer .hint{gap:14px}
 
 /* v1.3.0: Tizen 5.5 (Chromium 69) ignores flex gap, so separate the longer subtitle with a margin */
 .cb-title .cb-sub{margin-left:18px}
+
+/* Contract Board: distance from 92335 and remote work (v1.3.1) */
+.cb-distance{color:#08150f;background:var(--green)}
+.cb-distance.cb-remote{color:#fff;background:#176b78}
+
+/* Cyber Student Opportunities (v1.3.1) */
+#cbSecondaryTitle{font-size:21px;letter-spacing:0;text-transform:none}
+.cb-opportunity{color:#fff;background:#345c91}
+.cb-student-sources{flex:none;font-size:16px;line-height:21px;color:#c3ced7;font-weight:600;margin:0 0 10px}
+.cb-student-sources[hidden]{display:none}
+#cbSecondarySec.is-empty{flex-wrap:wrap}
+.cb-detail-student .cb-kv:nth-child(3){width:50%}
+.cb-detail-student .cb-kv:nth-child(4){width:50%}
+.cb-detail-student .cb-d-label{letter-spacing:.5px}
