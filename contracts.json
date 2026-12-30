@@ -1,0 +1,90 @@
+{
+ "schema": 1,
+ "source": "SAM.gov Contract Opportunities daily CSV extract",
+ "sourceUrl": "https://sam.gov/api/prod/fileextractservices/v1/api/download/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv",
+ "generatedAt": "2026-12-30T00:47:31Z",
+ "csvDownloadedAt": "2026-12-30T00:47:31Z",
+ "filters": {
+  "primary": "Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210 with a cleaning word), place of performance in Southern California, active, response deadline in the future",
+  "secondary": "AI and cybersecurity (NAICS 541511, 541512, 541519, 541690 with a cyber or AI word in the title, or IT NAICS with a cyber or AI word in the title), nationwide, active, response deadline in the future"
+ },
+ "counts": {
+  "rowsInExtract": 72397,
+  "openWithFutureDeadline": 12434,
+  "janitorialNationwide": 77,
+  "primary": 0,
+  "secondaryShown": 4,
+  "secondaryTotal": 4
+ },
+ "primary": [],
+ "secondary": [
+  {
+   "id": "e6645cde6f07422b95407e02a603528a",
+   "sol": "36C25727Q0180",
+   "title": "DA10--Emergency Medicine- Compass AI Ultrasound Management Workflow Platform (VA-27-00017508)",
+   "agency": "VETERANS AFFAIRS, DEPARTMENT OF",
+   "department": "VETERANS AFFAIRS, DEPARTMENT OF",
+   "office": "257-NETWORK CONTRACT OFFICE 17 (36C257)",
+   "setAside": "No set-aside",
+   "city": "Not listed",
+   "state": "",
+   "deadline": "2026-12-30T15:00:00-06:00",
+   "type": "Sources Sought",
+   "naics": "541519",
+   "psc": "DA10",
+   "posted": "2026-12-22 14:36:39",
+   "url": "https://sam.gov/workspace/contract/opp/e6645cde6f07422b95407e02a603528a/view"
+  },
+  {
+   "id": "a8851f37c5144d388eded5b8541457e5",
+   "sol": "FA251827SC002",
+   "title": "Communications, Network, Engineering, Cybersecurity, and Information Technology Services (CNECTS)",
+   "agency": "DEPT OF THE AIR FORCE",
+   "department": "DEPT OF DEFENSE",
+   "office": "FA2518 USSF SPOC/SAIO",
+   "setAside": "Small Business Set Aside - Total",
+   "city": "Colorado Springs",
+   "state": "CO",
+   "deadline": "2027-01-08T14:00:00-07:00",
+   "type": "Combined Synopsis/Solicitation",
+   "naics": "517810",
+   "psc": "DA01",
+   "posted": "2026-12-28 20:08:04",
+   "url": "https://sam.gov/workspace/contract/opp/a8851f37c5144d388eded5b8541457e5/view"
+  },
+  {
+   "id": "773b3c74ae184f94959947285672fba5",
+   "sol": "W912QR27QA006",
+   "title": "Communication and Artificial Intelligence Training",
+   "agency": "DEPT OF THE ARMY",
+   "department": "DEPT OF DEFENSE",
+   "office": "W072 ENDIST LOUISVILLE",
+   "setAside": "Small Business Set Aside - Total",
+   "city": "Not listed",
+   "state": "",
+   "deadline": "2027-01-11T13:00:00-05:00",
+   "type": "Combined Synopsis/Solicitation",
+   "naics": "611430",
+   "psc": "U008",
+   "posted": "2026-12-21 15:11:34",
+   "url": "https://sam.gov/workspace/contract/opp/773b3c74ae184f94959947285672fba5/view"
+  },
+  {
+   "id": "5c39fc5b7e344655b183483f474ad9b8",
+   "sol": "70RTAC26R00000007",
+   "title": "DHS Network Operations Security Center (NOSC) Network, Cloud, and Cyber Services (NCCS) 2.0",
+   "agency": "OFFICE OF PROCUREMENT OPERATIONS",
+   "department": "HOMELAND SECURITY, DEPARTMENT OF",
+   "office": "INFO TECH ACQ CENTER",
+   "setAside": "No set-aside",
+   "city": "Springfield",
+   "state": "VA",
+   "deadline": "2027-01-20T14:00:00-05:00",
+   "type": "Combined Synopsis/Solicitation",
+   "naics": "541519",
+   "psc": "DF01",
+   "posted": "2026-12-23 15:23:51",
+   "url": "https://sam.gov/workspace/contract/opp/5c39fc5b7e344655b183483f474ad9b8/view"
+  }
+ ]
+}
