@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "title": "Business Operations",
+  "asOf": "Dec 29, 2026",
+  "source": "ROI Lane Roadmaps (Dec 29, 2026)",
+  "lanes": [
+    {
+      "rank": 1,
+      "name": "Repeat Clients",
+      "goal": "Turn open cleaning quotes into signed monthly contracts and keep existing accounts with follow-ups, quality checks and renewals.",
+      "steps": [
+        "Audit all open quotes in the Quote Follow-Ups sheet and merge the duplicate client tracker rows into one master view in the Live CRM Dashboard.",
+        "Run the 3-touch follow-up on every open quote: Day 3 check-in, Day 7 scope or option adjustment, Day 14 polite close-the-loop.",
+        "Follow up by phone or text on high-value daycare, medical or gym quotes that went silent after Day 7, to settle price or schedule objections."
+      ],
+      "tools": [
+        "ScopeQuote",
+        "Profitability Calculator",
+        "Creignificent Invoice Templates",
+        "Quote Follow-Up bot (Gmail)"
+      ],
+      "metrics": [
+        {
+          "label": "Open quotes",
+          "status": "not-connected"
+        },
+        {
+          "label": "Revenue",
+          "status": "not-connected"
+        }
+      ],
+      "summary": "Turn open cleaning quotes into signed contracts and keep existing accounts."
+    },
+    {
+      "rank": 2,
+      "name": "Contracts",
+      "goal": "Win recurring commercial janitorial contracts across the Inland Empire while building the local government and SAM.gov bid pipeline.",
+      "steps": [
+        "Complete the 4 fields marked [CONFIRM] in the Capability Statement draft (crew size, after-hours, bonding, references) and export a clean 1-page PDF.",
+        "Verify the SAM.gov registration is active and note its 365-day expiration date; book a free review with the local APEX Accelerator if renewal or bid help is needed.",
+        "Register as a vendor on Inland Empire city and county procurement portals to receive local janitorial bid alerts."
+      ],
+      "tools": [
+        "Creignificent TV dashboard (daily SAM.gov bids)",
+        "ScopeQuote",
+        "Profitability Calculator",
+        "Creignificent Invoice Templates",
+        "ContractSheild AI",
+        "Creignificent Cleaning Site"
+      ],
+      "metrics": [
+        {
+          "label": "Open bids",
+          "status": "live-contracts"
+        }
+      ],
+      "summary": "Win recurring commercial janitorial contracts and build the bid pipeline."
+    },
+    {
+      "rank": 3,
+      "name": "Fiverr & Etsy",
+      "goal": "Turn the cleaning checklists, ops and bid packs, and walkthrough templates already built into steady side income, starting with higher-ticket Fiverr bundles.",
+      "steps": [
+        "Audit all 3 gig folders and delivery guides in Fiverr Backup; check every template opens cleanly in Word, Excel and PDF with no placeholder errors.",
+        "Rebuild the Fiverr gig thumbnails with 3 to 5 preview slides of real checklist and bid pages, and set up Basic, Standard and Premium packages.",
+        "Locate the Etsy commercial cleaning facility walkthrough master file and bundle it with 1 or 2 matching sheets."
+      ],
+      "tools": [
+        "Fiverr Backup (Documents)",
+        "Cleaning Ops and Bid Pack",
+        "Adobe Photoshop",
+        "Adobe Acrobat",
+        "Microsoft 365",
+        "PdfCraft",
+        "Aura Document Studio"
+      ],
+      "metrics": [
+        {
+          "label": "Fiverr sales",
+          "status": "not-connected"
+        },
+        {
+          "label": "Etsy sales",
+          "status": "not-connected"
+        }
+      ],
+      "summary": "Turn cleaning templates and bid packs already built into steady side income."
+    },
+    {
+      "rank": 4,
+      "name": "Data Products",
+      "goal": "Generate, quality-check, publish and sell synthetic cybersecurity datasets, using gated discovery on Hugging Face and checkout on the storefront.",
+      "steps": [
+        "Generate a clean synthetic dataset batch (phishing emails, ransomware indicators or SOC alert triage) with strict schema checks and no real personal data or secrets.",
+        "Benchmark the dataset on the phishing email classifier (accuracy, precision, recall, F1) so buyers see real proof.",
+        "Write a clear dataset card: schema, row counts, how it was generated, intended use, limitations and license terms."
+      ],
+      "tools": [
+        "LabelFoundry Engine",
+        "Paperclip - Make Dataset Now",
+        "Push LabelFoundry to HF",
+        "LabelFoundry storefront shortcuts",
+        "Phishing email classifier",
+        "Ollama",
+        "Python",
+        "Git / GitHub CLI",
+        "Gitleaks",
+        "Trivy"
+      ],
+      "metrics": [
+        {
+          "label": "Dataset sales",
+          "status": "not-connected"
+        }
+      ],
+      "summary": "Generate, check, publish and sell synthetic cybersecurity datasets."
+    },
+    {
+      "rank": 5,
+      "name": "Apps",
+      "goal": "Finish, secure, deploy, market and sell 1 flagship public-API micro-app from AppFoundry Apps before scaling to all 5.",
+      "steps": [
+        "Pick 1 flagship app with urgent business or developer buyers (endoflife-date or the NVD API app) and check it against the Creignificent AI OS checklist.",
+        "Complete the core logic, error handling, API rate-limit caching and the export or alert feature with local coding models.",
+        "Polish the landing page, pricing table and responsive layout with the existing design assets."
+      ],
+      "tools": [
+        "AppFoundry (C:\\appfoundry)",
+        "AppFoundry Apps (5 prototypes)",
+        "VS Code + Continue.dev",
+        "Ollama",
+        "Paperclip",
+        "UI UX Pro Max",
+        "Trivy",
+        "Gitleaks",
+        "OSV Scanner",
+        "ZAP",
+        "AppFoundry Promo Library"
+      ],
+      "metrics": [
+        {
+          "label": "App sales",
+          "status": "not-connected"
+        }
+      ],
+      "summary": "Finish, secure and sell 1 flagship AppFoundry micro-app before scaling."
+    },
+    {
+      "rank": 6,
+      "name": "Terrence AI Hub",
+      "goal": "Publish steady faceless, fact-checked AI and cybersecurity verification demos that send viewers to the other lanes, while building toward YouTube Partner Program thresholds.",
+      "steps": [
+        "Confirm the weekday 8:47 AM PT PatchPost morning brief, pick the angle with the earliest CISA due date, and verify sources and version numbers.",
+        "Record 1 continuous faceless screen and voice take in OBS: product and CVE hook, affected versions, read-only check, then the fix.",
+        "Trim pauses, add a 5-second CVE lower-third, and export a 1080p MP4 plus 1 vertical Short in Adobe Premiere Pro."
+      ],
+      "tools": [
+        "OBS Studio",
+        "Adobe Premiere Pro",
+        "Adobe Media Encoder",
+        "Adobe Photoshop",
+        "ArtCraft",
+        "SoundCraft",
+        "Audacity",
+        "Ollama",
+        "YouTube demo pipeline notes"
+      ],
+      "metrics": [
+        {
+          "label": "YouTube subscribers",
+          "status": "not-connected"
+        }
+      ],
+      "fact": "YouTube Partner Program: from Feb 1, 2027, ad revenue needs 1,000 subscribers plus 8,000 watch hours (per Google support, as noted in the roadmap).",
+      "summary": "Publish fact-checked AI and cybersecurity demos that lead viewers to the lanes."
+    }
+  ]
+}

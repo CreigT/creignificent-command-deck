@@ -53,6 +53,15 @@ Honest failure: if a refresh fails, the last good reading stays on screen marked
 
 Outside TizenBrew, for example in a desktop browser preview, the helper service is not running, so live data shows as unavailable.
 
+## Business Operations, page 3 (v1.4.0)
+
+- Page 3, **Business Operations**, shows the six income lanes from the ROI Lane Roadmaps in revenue-first rank order: 1 Repeat Clients, 2 Contracts, 3 Fiverr & Etsy, 4 Data Products, 5 Apps, 6 Terrence AI Hub. Each lane shows its rank, a short goal line, its next 3 steps and the laptop tools that produce material for it. The lane text is baked into `app/data/business-operations.json`, and the page shows "Roadmap as of Dec 29, 2026".
+- The Contracts lane shows live counts from the Contract Board data: janitorial bids, AI and cybersecurity bids, and bids due within 7 days. If that data is missing or offline, the lane says so instead of showing numbers. Every other metric (open quotes, revenue, Fiverr and Etsy sales, dataset sales, app sales, YouTube subscribers) says **NOT CONNECTED** until a real source is connected.
+- Open page 3 with the **Business Operations** footer button (Down, Left, OK) or the **Yellow** color key. Up and Down move between lanes, OK expands or collapses the selected lane.
+- Page 2 and page 3 each show a page switch bar at the top right with **Home**, **Contract Board** and **Business Operations**. The current page is highlighted. On page 3, Up from lane 1 moves to the bar. On page 2, Left from the janitorial list moves to the bar. Left and Right move along the bar, OK opens the chosen page, Down returns to the page.
+- Color keys: **Green** or **Red** = Home, **Blue** = Contract Board (on page 2, Blue still returns to the deck), **Yellow** = Business Operations. Back on page 2 or page 3 always returns to the deck and never exits the app. Back from page 3 puts focus on the Business Operations button.
+- The Content Security Policy now allows the page to read its own `data/business-operations.json` (`connect-src 'self'`).
+
 ## Contract Board: state and local bids (v1.3.0)
 
 - The Contract Board now lists **California state bids** from Cal eProcure (the California State Contracts Register) and **Inland Empire local bids** from San Bernardino County ePro and the City of Rialto and City of Colton bid postings, next to the federal SAM.gov bids.
