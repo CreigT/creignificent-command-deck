@@ -166,13 +166,22 @@ check('failed sources produce no invented rows', rows == [] and len(statuses) ==
 check('USAJOBS without credentials reports need for key', statuses[0].get('reason') == 'needs API key', statuses[0])
 
 primary = [{'id': 'janitorial-1', 'title': 'Custodial Services'}]
-data = {'primary': json.loads(json.dumps(primary)), 'secondary': [{'id': 'old-ai-bid'}],
-        'sources': [{'id': 'sam', 'name': 'SAM.gov', 'status': 'ok'}], 'counts': {}}
+bids = [{'id': 'old-ai-bid', 'level': 'federal'}, {'id': 'state-ai-bid', 'level': 'state'}]
+data = {'primary': json.loads(json.dumps(primary)), 'secondary': json.loads(json.dumps(bids)),
+        'sources': [{'id': 'sam', 'name': 'SAM.gov', 'status': 'ok', 'secondary': 1}], 'counts': {'secondaryTotal': 4}}
 s.merge(data, comp + sch + tr, statuses)
-check('merging replaces old AI bids and preserves janitorial list', data['primary'] == primary and
-      all(x['id'] != 'old-ai-bid' for x in data['secondary']) and len(data['secondary']) == 3)
+check('merging puts student opportunities before all restored AI bids and preserves janitorial list',
+      data['primary'] == primary and data['secondary'][3:] == bids and len(data['secondary']) == 5 and
+      all(x.get('opportunityType') for x in data['secondary'][:3]))
+check('combined counts include matching bids and students',
+      data['counts']['secondaryShown'] == 5 and data['counts']['secondaryTotal'] == 7 and
+      data['counts']['secondaryBids'] == 2 and data['counts']['secondaryStudents'] == 3, data['counts'])
+check('bid source counts are preserved', data['sources'][0].get('secondary') == 1, data['sources'][0])
+s.merge(data, comp + sch + tr, statuses)
+check('rerunning does not duplicate student opportunities', len(data['secondary']) == 5 and data['counts']['secondaryTotal'] == 7, data['counts'])
 s.merge(data, [], statuses)
-check('rerunning does not duplicate source statuses', len(data['sources']) == 11 and data['secondary'] == [])
+check('rerunning does not duplicate source statuses', len(data['sources']) == 11 and data['secondary'] == bids)
+check('empty student result restores bid-only counts', data['counts']['secondaryShown'] == 2 and data['counts']['secondaryTotal'] == 4, data['counts'])
 
 c = s.Client()
 rp = urllib.robotparser.RobotFileParser()
@@ -185,21 +194,30 @@ check('unexpected fetch host is refused', raises(lambda: c.check_robots('https:/
 
 many = [dict(item(), id=str(i), deadline='2027-01-01T00:00:00-08:00') for i in range(45)] + sch + tr + comp
 s.merge(data, many, statuses)
-check('limited list preserves every available opportunity type', len(data['secondary']) == 40 and
-      {'Scholarship', 'Training', 'Competition', 'Internship'} <= {x['opportunityType'] for x in data['secondary']})
+check('limited list preserves every available opportunity type and all bids', len(data['secondary']) == 42 and
+      data['secondary'][40:] == bids and
+      {'Scholarship', 'Training', 'Competition', 'Internship'} <= {x.get('opportunityType') for x in data['secondary'][:40]})
 
 row = {'NoticeId': 'a1', 'Active': 'Yes', 'Type': 'Solicitation', 'Title': 'Cybersecurity Services',
        'Description': 'This is a fully remote job. Work will be performed remotely.',
        'ResponseDeadLine': '2027-01-20T12:00:00-08:00', 'NaicsCode': '541512', 'ClassificationCode': 'D302',
        'PopZip': '92335', 'PopCity': 'Fontana', 'PopState': 'CA'}
 _, old, _ = federal.build([dict(row)], NOW)
-_, new, _ = federal.build([dict(row)], NOW, janitorial_only=True)
-check('janitorial-only mode excludes legacy federal AI bids', len(old) == 1 and new == [], (old, new))
+far = dict(row, NoticeId='a2', Title='Cloud Services', Description='', PopZip='73102', PopCity='Oklahoma City', PopState='OK',
+           **{'Sol#': 'far'})
+_, both, _ = federal.build([dict(row), far], NOW)
+check('restored filter includes local and distant federal AI bids', len(old) == 1 and len(both) == 2, (old, both))
 
 workflow = open(os.path.join(ROOT, '.github', 'workflows', 'contract-board-data.yml'), encoding='utf-8').read()
-check('daily workflow uses janitorial-only bids and student opportunities',
-      'contract_board_filter.py --janitorial-only' in workflow and 'state_local_bids.py --janitorial-only' in workflow
-      and 'scripts/student_opportunities.py' in workflow)
+check('daily workflow builds both contract lists and combines student opportunities',
+      'python3 scripts/contract_board_filter.py --download' in workflow and
+      'python3 scripts/state_local_bids.py --contracts' in workflow and
+      '--janitorial-only' not in workflow and 'scripts/student_opportunities.py' in workflow)
+check('daily workflow keeps its 3:40 AM Pacific standard time schedule', "40 11 * * *" in workflow and
+      workflow.index('scripts/contract_board_filter.py --download') <
+      workflow.index('scripts/state_local_bids.py --contracts') <
+      workflow.index('scripts/student_opportunities.py --contracts') <
+      workflow.index('Publish contracts.json to the data branch'))
 
 print('RESULT %d/%d' % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

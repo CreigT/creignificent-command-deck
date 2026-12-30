@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Cyber Student Opportunities for the CREIGNIFICENT Command Deck (v1.3.1).
 
-Replaces the secondary list in contracts.json with beginner IT and cybersecurity
-opportunities read from public pages. The janitorial list is not changed.
+Adds beginner IT and cybersecurity opportunities read from public pages to the
+start of the secondary list in contracts.json, followed by the AI and cybersecurity
+bids already there. The janitorial list is not changed.
 No login is used. USAJOBS is skipped unless USAJOBS_API_KEY and USAJOBS_EMAIL
 are set. Contact details are never copied.
 
@@ -917,21 +918,28 @@ def merge(data, rows, statuses):
         if r not in selected:
             selected.append(r)
     selected.sort(key=sort_key)
-    data['secondary'] = selected
-    data['secondaryKind'] = 'cyber-students'
-    data.setdefault('filters', {})['secondary'] = (
+    counts = data.setdefault('counts', {})
+    # Keep every AI and cybersecurity bid, in its original order. A repeated run
+    # replaces only the previous student opportunities and their totals.
+    bids = [it for it in (data.get('secondary') or []) if not it.get('opportunityType')]
+    bid_total = counts.get('secondaryBidsTotal')
+    if not isinstance(bid_total, int):
+        bid_total = counts.get('secondaryTotal', len(bids)) if not data.get('secondaryKind') else len(bids)
+        if data.get('secondaryKind') == 'cyber-students':
+            bid_total = len(bids)
+    bid_total = max(len(bids), bid_total)
+    combined = selected + bids
+    data['secondary'] = combined
+    data['secondaryKind'] = 'ai-cyber-and-students'
+    data.setdefault('filters', {})['students'] = (
         'Cyber Student Opportunities: beginner IT and cybersecurity jobs, training, scholarships and competitions, '
         'within 100 miles of Fontana, CA 92335 or explicitly remote')
-    counts = data.setdefault('counts', {})
-    for k in ('secondaryOutsideRadius', 'secondaryUnknownLocation'):
-        counts.pop(k, None)
-    counts.update(secondaryShown=len(selected), secondaryTotal=len(rows),
-                  secondaryRemote=sum(1 for r in rows if r.get('remote')),
-                  secondaryFederal=sum(1 for r in selected if r.get('level') == 'federal'),
-                  secondaryStateLocal=sum(1 for r in selected if r.get('level') in ('state', 'local')))
-    for s in data.get('sources') or []:
-        if s.get('group') != 'students':
-            s['secondary'] = 0
+    counts.update(secondaryShown=len(combined), secondaryTotal=bid_total + len(rows),
+                  secondaryBids=len(bids), secondaryBidsTotal=bid_total,
+                  secondaryStudents=len(selected), secondaryStudentsTotal=len(rows),
+                  secondaryRemote=sum(1 for r in combined if r.get('remote')),
+                  secondaryFederal=sum(1 for r in bids if r.get('level', 'federal') == 'federal'),
+                  secondaryStateLocal=sum(1 for r in bids if r.get('level') in ('state', 'local')))
     data['sources'] = [s for s in (data.get('sources') or []) if s.get('group') != 'students'] + statuses
     return data
 

@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.4.1).
+ * CREIGNIFICENT Command Deck helper service (v1.4.2).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -40,7 +40,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.4.1';
+  var VERSION = '1.4.2';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -404,11 +404,13 @@
   function cleanItem(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
     var url = str(x.url, 300);
-    var level = x.level === 'federal' || x.level === 'state' || x.level === 'local' ? x.level : 'program';
-    var studentTypes = ['Internship', 'Entry-level', 'Training', 'Scholarship', 'Competition'];
-    var student = studentTypes.indexOf(x.opportunityType) !== -1;
-    if (student) {
-      /* Only the published government sources can carry a government level. */
+    var level = x.level === 'state' || x.level === 'local' ? x.level : 'federal';
+    var student = false;
+    if (x.opportunityType !== undefined) {
+      /* v1.4.2: student opportunities share the second list with AI/cyber bids. */
+      var studentTypes = ['Internship', 'Entry-level', 'Training', 'Scholarship', 'Competition'];
+      if (studentTypes.indexOf(x.opportunityType) === -1 || !STUDENT_URL.test(url)) return null;
+      student = true;
       var government = {
         'USAJOBS': ['federal', 'https://www.usajobs.gov/'],
         'CyberCorps SFS': ['federal', 'https://sfs.opm.gov/'],
@@ -417,14 +419,7 @@
         'GovernmentJobs': ['local', 'https://www.governmentjobs.com/']
       };
       var g = Object.prototype.hasOwnProperty.call(government, x.source) ? government[x.source] : null;
-      if (!g || g[0] !== x.level || url.indexOf(g[1]) !== 0) level = 'program';
-    } else if (x.level === undefined && (!x.source || x.source === 'SAM.gov') && /^https:\/\/sam\.gov\//.test(url)) {
-      level = 'federal'; /* older files contained only SAM.gov bids */
-    }
-    if (x.opportunityType !== undefined) {
-      if (!student || !STUDENT_URL.test(url)) return null;
-    } else if (level === 'program') {
-      if (!STATE_LOCAL_URL.test(url) && !/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
+      level = g && g[0] === x.level && url.indexOf(g[1]) === 0 ? x.level : 'program';
     } else if (level === 'federal') {
       if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
     } else if (!STATE_LOCAL_URL.test(url)) {
@@ -435,9 +430,10 @@
              type: str(x.type, 40), naics: str(x.naics, 8), psc: str(x.psc, 6), url: url };
     if (x.regionTier === 0 || x.regionTier === 1 || x.regionTier === 2) item.regionTier = x.regionTier;
     if (typeof x.locationBadge === 'string' && x.locationBadge) item.locationBadge = str(x.locationBadge, 16);
-    if (typeof x.distanceMiles === 'number' && isFinite(x.distanceMiles) && x.distanceMiles >= 0) item.distanceMiles = x.distanceMiles;
-    if (typeof x.distanceSource === 'string' && x.distanceSource) item.distanceSource = str(x.distanceSource, 20);
+    /* Display-only distance from 92335. Bids are never removed by distance. */
     if (x.remote === true) item.remote = true;
+    else if (typeof x.distanceMiles === 'number' && isFinite(x.distanceMiles) && x.distanceMiles >= 0) item.distanceMiles = x.distanceMiles;
+    if (typeof x.distanceSource === 'string' && x.distanceSource) item.distanceSource = str(x.distanceSource, 20);
     if (student) {
       item.opportunityType = x.opportunityType;
       if (x.note) item.note = str(x.note, 180);
@@ -464,16 +460,27 @@
     }
     return out;
   }
-  function cleanList(a, max) {
-    var out = [], i, c;
+  function cleanList(a, max, maxStudents) {
+    var out = [], i, c, bids = 0, students = 0;
     if (!a || typeof a.length !== 'number') return out;
-    for (i = 0; i < a.length && out.length < max; i++) { c = cleanItem(a[i]); if (c) out.push(c); }
+    if (maxStudents === undefined) {
+      for (i = 0; i < a.length && out.length < max; i++) { c = cleanItem(a[i]); if (c) out.push(c); }
+      return out;
+    }
+    /* Separate capacity so student opportunities cannot push out any contract bid. */
+    for (i = 0; i < a.length; i++) {
+      c = cleanItem(a[i]);
+      if (!c) continue;
+      if (c.opportunityType) {
+        if (students < maxStudents) { out.push(c); students++; }
+      } else if (bids < max) { out.push(c); bids++; }
+    }
     return out;
   }
   function parseContracts(text) {
     var j = JSON.parse(text);
     if (!j || j.schema !== 1 || typeof j.generatedAt !== 'string' || isNaN(Date.parse(j.generatedAt))) throw new Error('bad-contracts');
-    var p = cleanList(j.primary, 60), s = cleanList(j.secondary, 40);
+    var p = cleanList(j.primary, 60), s = cleanList(j.secondary, 40, (j.secondaryKind === 'ai-cyber-and-students' || j.secondaryKind === 'cyber-students') ? 40 : 0);
     if (!j.primary || typeof j.primary.length !== 'number' || !j.secondary || typeof j.secondary.length !== 'number') throw new Error('bad-contracts');
     var counts = j.counts && typeof j.counts === 'object' ? j.counts : {};
     var outCounts = { primary: p.length, secondaryShown: s.length,
@@ -485,8 +492,7 @@
     var result = { generatedAt: j.generatedAt, source: str(j.source, 100) || 'SAM.gov',
              counts: outCounts, primary: p, secondary: s };
     if (j.sources) result.sources = cleanSources(j.sources);
-    if (j.secondaryKind === 'cyber-students') result.secondaryKind = 'cyber-students';
-    if (j.radius && j.radius.zip === '92335' && j.radius.miles === 100) result.radius = { zip: '92335', miles: 100 };
+    if (j.secondaryKind === 'ai-cyber-and-students' || j.secondaryKind === 'cyber-students') result.secondaryKind = j.secondaryKind;
     return result;
   }
 
