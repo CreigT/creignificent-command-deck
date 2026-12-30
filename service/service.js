@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.4.2).
+ * CREIGNIFICENT Command Deck helper service (v1.5.0).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -14,6 +14,7 @@
  *                                AI Hub uploads, and CISA advisories, fetched by
  *                                this service from public, keyless sources
  *   GET /contracts            -> Contract Board data (filtered SAM.gov opportunities)
+ *   GET /business-numbers     -> numbers from the Google Sheet configured on the TV
  *   GET /usb/tracks           -> music files on the USB drive (read-only)
  *   GET /usb/stream?id=&t=    -> one of those files, with Range support
  *   GET /return               -> status of "return to the deck" (diagnostics)
@@ -25,8 +26,9 @@
  *   - every request must carry the header X-Command-Deck: 1, which forces a
  *     CORS preflight, so other web pages cannot fire launches blindly
  *   - only the app names below can be opened, and only with their listed IDs
- *   - live data comes only from the three fixed public addresses below; the
- *     page cannot choose a URL
+ *   - live data comes only from fixed public addresses and the Google Sheets
+ *     CSV endpoint; for the business sheet the page supplies only a validated
+ *     Sheet ID and cannot choose a URL
  *   - no remote keys, no inputs, no HDMI, no settings, no files written
  *   - no keys, tokens or passwords anywhere
  *
@@ -40,7 +42,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.4.2';
+  var VERSION = '1.5.0';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -992,6 +994,180 @@
     stream.pipe(res);
   }
 
+  /* ======================= Business numbers sheet (v1.5.0) =======================
+   * The Sheet ID is entered on the TV and kept in that page's localStorage.
+   * This service receives it with each request and keeps only a memory cache. */
+  var BN_TTL_MS = 15 * 60 * 1000;
+  var BN_RETRY_MS = 60 * 1000;
+  var BN_MAX_BYTES = 1000000;
+  var BN_TEST_BASE = '';
+  try {
+    var bnTest = process.env.COMMAND_DECK_TEST_SOURCES ? JSON.parse(process.env.COMMAND_DECK_TEST_SOURCES) : null;
+    if (bnTest && typeof bnTest.businessNumbers === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(bnTest.businessNumbers)) BN_TEST_BASE = bnTest.businessNumbers;
+  } catch (eBn) {}
+
+  var BN_METRICS = [
+    'Monthly revenue', 'Monthly expenses', 'Open quotes', 'Repeat clients',
+    'Fiverr sales (this month)', 'Etsy sales (this month)',
+    'Data product sales (this month)', 'App sales (this month)',
+    'Qualified leads (this month)', 'Proposal conversion rate', 'Active builds'
+  ];
+  var bnCache = null;
+  var bnJobs = [];
+  var bnCurrent = '';
+
+  function bnTrim(s) { return String(s === undefined || s === null ? '' : s).replace(/^\s+|\s+$/g, ''); }
+  function bnNorm(s) { return bnTrim(s).replace(/\s+/g, ' ').toLowerCase(); }
+  function bnValidId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{20,120}$/.test(id); }
+
+  function bnCsv(text) {
+    var s = String(text || '').replace(/^\uFEFF/, '');
+    var rows = [], row = [], cell = '', quoted = false, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s.charAt(i);
+      if (quoted) {
+        if (c === '"') {
+          if (s.charAt(i + 1) === '"') { cell += '"'; i++; }
+          else quoted = false;
+        } else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && s.charAt(i + 1) === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (quoted) throw new Error('bad-csv');
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function bnNumber(value, metric) {
+    var v = bnTrim(value);
+    if (!v) return { value: '', state: 'empty' };
+    if (v.length > 24) return { value: '', state: 'invalid' };
+    var num = '(?:(?:\\d{1,3}(?:,\\d{3})+)|\\d+)?(?:\\.\\d+)?';
+    var re = new RegExp('^[+-]?\\$?\\s?(' + num + ')%?$');
+    var m = v.match(re);
+    var negativeParen = v.match(new RegExp('^\\(\\$?(' + num + ')\\)$'));
+    var digits = m ? m[1] : (negativeParen ? negativeParen[1] : '');
+    if (!digits || !/\d/.test(digits)) return { value: '', state: 'invalid' };
+    if ((metric === 'Monthly revenue' || metric === 'Monthly expenses') && v.indexOf('$') === -1 && v.indexOf('%') === -1) {
+      if (v.charAt(0) === '-' || v.charAt(0) === '+') v = v.charAt(0) + '$' + v.slice(1);
+      else v = '$' + v;
+    }
+    return { value: v, state: 'value' };
+  }
+
+  function bnParse(text) {
+    var rows = bnCsv(text);
+    if (!rows.length) throw new Error('bad-sheet');
+    var header = rows[0].map(bnNorm);
+    var mi = header.indexOf('metric'), vi = header.indexOf('value'), di = header.indexOf('as of (date)');
+    if (di === -1) di = header.indexOf('as of');
+    if (mi === -1 || vi === -1 || di === -1) throw new Error('bad-sheet');
+    var known = {}, metrics = {}, i;
+    for (i = 0; i < BN_METRICS.length; i++) known[bnNorm(BN_METRICS[i])] = BN_METRICS[i];
+    for (i = 1; i < rows.length; i++) {
+      var key = bnNorm(rows[i][mi]);
+      if (!Object.prototype.hasOwnProperty.call(known, key)) continue;
+      var name = known[key];
+      var parsed = bnNumber(rows[i][vi], name);
+      if (Object.prototype.hasOwnProperty.call(metrics, name)) parsed = { value: '', state: 'invalid' };
+      parsed.asOf = bnTrim(rows[i][di]).slice(0, 40);
+      metrics[name] = parsed;
+    }
+    return metrics;
+  }
+
+  function bnFetch(id, done) {
+    var base = BN_TEST_BASE || 'https://docs.google.com/';
+    var start = base + 'spreadsheets/d/' + encodeURIComponent(id) + '/gviz/tq?tqx=out:csv&sheet=Numbers';
+    var finished = false, timer = null, req = null;
+
+    function end(state, metrics) {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      done({ ok: state === 'ok', state: state, metrics: metrics || {} });
+    }
+    function get(target, redirects) {
+      try {
+        var u = urlLib.parse(target);
+        var isTest = !!BN_TEST_BASE && target.indexOf(BN_TEST_BASE) === 0;
+        var host = String(u.hostname || '').toLowerCase();
+        var google = u.protocol === 'https:' && (!u.port || u.port === '443') &&
+          (host === 'docs.google.com' || /\.googleusercontent\.com$/.test(host));
+        if (host === 'accounts.google.com') return end('not-shared');
+        if (!isTest && !google) return end('unavailable');
+        var lib = u.protocol === 'https:' ? https : http;
+        req = lib.get({ protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.path,
+                        headers: { 'User-Agent': 'CREIGNIFICENT-Command-Deck/1.5.0', 'Accept': 'text/csv,*/*' } }, function (r) {
+          var code = r.statusCode;
+          if (code === 401 || code === 403) { r.resume && r.resume(); return end('not-shared'); }
+          if (code >= 300 && code < 400 && r.headers.location) {
+            r.resume && r.resume();
+            if (redirects >= 3) return end('unavailable');
+            return get(urlLib.resolve(target, r.headers.location), redirects + 1);
+          }
+          if (code !== 200) { r.resume && r.resume(); return end('unavailable'); }
+          var chunks = [], size = 0;
+          r.on('data', function (c) {
+            if (finished) return;
+            size += c.length;
+            if (size > BN_MAX_BYTES) { try { req.abort(); } catch (e) {} return end('unavailable'); }
+            chunks.push(c);
+          });
+          r.on('end', function () {
+            if (finished) return;
+            var text = Buffer.concat(chunks).toString('utf8');
+            var type = String(r.headers['content-type'] || '').toLowerCase();
+            var trimmed = bnTrim(text.replace(/^\uFEFF/, ''));
+            if (type.indexOf('text/html') !== -1 || trimmed.charAt(0) === '<') {
+              if (/accounts\.google\.com|ServiceLogin|sign[ -]?in|log[ -]?in|access denied|you need access|request access/i.test(text)) return end('not-shared');
+              return end('unavailable');
+            }
+            try { end('ok', bnParse(text)); } catch (e) { end('unavailable'); }
+          });
+          r.on('error', function () { end('unavailable'); });
+        });
+        req.on('error', function () { end('unavailable'); });
+      } catch (e) { end('unavailable'); }
+    }
+    timer = setTimeout(function () { try { if (req) req.abort(); } catch (e) {} end('unavailable'); }, 10000);
+    get(start, 0);
+  }
+
+  function bnReply(result, at, cached) {
+    return { ok: result.ok, state: result.state, metrics: result.metrics, fetchedAt: at,
+             cached: cached, service: VERSION, ttlMs: BN_TTL_MS };
+  }
+
+  function getBusinessNumbers(id, force, done) {
+    if (!id) return done({ ok: false, state: 'not-connected', metrics: {} });
+    bnCurrent = id;
+    if (bnCache && bnCache.id !== id) bnCache = null;
+    var now = Date.now(), i;
+    if (!force && bnCache && bnCache.id === id) {
+      var age = now - bnCache.at;
+      var ttl = bnCache.result.ok ? BN_TTL_MS : BN_RETRY_MS;
+      if (age >= 0 && age < ttl) return done(bnReply(bnCache.result, bnCache.at, true));
+    }
+    for (i = 0; i < bnJobs.length; i++) {
+      if (bnJobs[i].id === id) { bnJobs[i].waiters.push(done); return; }
+    }
+    var job = { id: id, waiters: [done] };
+    bnJobs.push(job);
+    bnFetch(id, function (result) {
+      var at = Date.now();
+      bnJobs.splice(bnJobs.indexOf(job), 1);
+      if (bnCurrent === id) bnCache = { id: id, at: at, result: result };
+      for (var j = 0; j < job.waiters.length; j++) {
+        try { job.waiters[j](bnReply(result, at, false)); } catch (e) {}
+      }
+    });
+  }
+
   /* ---------- HTTP ---------- */
   var busy = false;
   var server = http.createServer(function (req, res) {
@@ -1024,6 +1200,12 @@
     }
     if (q.pathname === '/live') {
       return getLive(function (body) { send(req, res, 200, body); });
+    }
+    if (q.pathname === '/business-numbers') {
+      var bnId = typeof q.query.id === 'string' ? q.query.id : '';
+      if (q.query.id !== undefined && !bnValidId(bnId)) return send(req, res, 400, { ok: false, state: 'unavailable', error: 'invalid-sheet-id', metrics: {} });
+      if (!bnId) { bnCache = null; bnCurrent = ''; return send(req, res, 200, { ok: false, state: 'not-connected', metrics: {} }); }
+      return getBusinessNumbers(bnId, q.query.refresh === '1', function (body) { send(req, res, 200, body); });
     }
     if (q.pathname === '/contracts') {
       return getContracts(function (body) { send(req, res, 200, body); });

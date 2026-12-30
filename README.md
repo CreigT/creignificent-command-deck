@@ -56,11 +56,28 @@ Outside TizenBrew, for example in a desktop browser preview, the helper service 
 ## Business Operations, page 3 (v1.4.0)
 
 - Page 3, **Business Operations**, shows the six income lanes from the ROI Lane Roadmaps in revenue-first rank order: 1 Repeat Clients, 2 Contracts, 3 Fiverr & Etsy, 4 Data Products, 5 Apps, 6 Terrence AI Hub. Each lane shows its rank, a short goal line, its next 3 steps and the laptop tools that produce material for it. The lane text is baked into `app/data/business-operations.json`, and the page shows "Roadmap as of Dec 29, 2026".
-- The Contracts lane shows live counts from the Contract Board data: janitorial bids, AI and cybersecurity bids combined with student opportunities, and items due within 7 days. If that data is missing or offline, the lane says so instead of showing numbers. Every other metric (open quotes, revenue, Fiverr and Etsy sales, dataset sales, app sales, YouTube subscribers) says **NOT CONNECTED** until a real source is connected.
+- The Contracts lane shows live counts from the Contract Board data: janitorial bids, AI and cybersecurity bids combined with student opportunities, and items due within 7 days. If that data is missing or offline, the lane says so instead of showing numbers. The other sales and client metrics read from the Google Sheet described above (v1.5.0) and say **NOT CONNECTED** until it is set up. YouTube subscribers say **NOT CONNECTED**. The settings button is in the top right of the lane detail panel; press **Right** from any lane, then **OK**.
 - Open page 3 with the **Business Operations** footer button (Down, Left, OK) or the **Yellow** color key. Up and Down move between lanes, OK expands or collapses the selected lane.
 - Page 2 and page 3 each show a page switch bar at the top right with **Home**, **Contract Board** and **Business Operations**. The current page is highlighted. On page 3, Up from lane 1 moves to the bar. On page 2, Left from the janitorial list moves to the bar. Left and Right move along the bar, OK opens the chosen page, Down returns to the page.
 - Color keys: **Green** or **Red** = Home, **Blue** = Contract Board (on page 2, Blue still returns to the deck), **Yellow** = Business Operations. Back on page 2 or page 3 always returns to the deck and never exits the app. Back from page 3 puts focus on the Business Operations button.
 - The Content Security Policy now allows the page to read its own `data/business-operations.json` (`connect-src 'self'`).
+
+## Business numbers from Google Sheets (v1.5.0)
+
+1. Keep a Google Sheet with a tab named **Numbers** and the columns **Metric**, **Value**, **As of (date)** and **Notes** in row 1. Enter numbers in **Value** and dates in **As of (date)**. Keep the metric names unchanged.
+2. The metrics are: Monthly revenue, Monthly expenses, Open quotes, Repeat clients, Fiverr sales (this month), Etsy sales (this month), Data product sales (this month), App sales (this month), Qualified leads (this month), Proposal conversion rate and Active builds.
+3. To let the TV read the sheet, set its Google Sheets sharing to **Anyone with the link** and **Viewer**. Anyone who has that link can then read the whole spreadsheet, so do not put anything else private in it. The sheet can stay private; in that case the TV shows **SHEET NOT SHARED**.
+4. On the TV, press **Yellow** to open **Business Operations**, press **Right** to highlight **Business numbers sheet**, then press **OK**.
+5. Enter the Sheet ID, which is the part of the sheet address between `/d/` and `/edit`, using the on-screen keyboard. You can also paste the ID or the full Google Sheets link. Choose **Save**.
+
+The Sheet ID is saved only in the TV's local storage. It is not in this repository. The helper service reads the **Numbers** tab as CSV and caches it for 15 minutes. To read it sooner, open **Business numbers sheet** and choose **Refresh now**. **Disconnect** removes the saved ID. If an older helper service is still running after an update, restart TizenBrew.
+
+- Page 3 shows Open quotes and Monthly revenue under Repeat Clients, the two sales figures under Fiverr & Etsy, Data product sales under Data Products, and App sales under Apps.
+- The home **Creignificent pulse** card shows Qualified leads, Open quotes, Active builds and Monthly revenue. Press **OK** on that card to see all eleven metrics.
+- Each entered value shows its date when one is present. A blank value shows **NOT ENTERED**. Zero is shown as zero.
+- **NOT CONNECTED** means no Sheet ID is saved. **UNAVAILABLE** means the sheet could not be read for another reason, such as a network failure or missing columns. Failed reads are retried after about a minute.
+- The Contracts lane keeps its live Contract Board counts. YouTube subscriber and X data are not connected by this sheet.
+- The page still connects only to the local helper service. The helper service makes the request to Google Sheets, so the Content Security Policy is unchanged.
 
 ## Contract Board: restored lists with distances and student opportunities (v1.4.2)
 
@@ -146,6 +163,7 @@ Contract Board fixes in v1.1.1: if the helper stops answering after a good load,
 | `app/js/apps.js` | The one app-ID map used for launching TV apps |
 | `service/service.js` | Helper service that TizenBrew starts; opens TV apps for the deck when it runs as a TizenBrew module |
 | `app/js/app.js` | Navigation, launching, HDMI dialogs, USB music, Back handling, clock |
+| `app/js/numbers.js` | Business numbers from Google Sheets and the TV setting for its Sheet ID (v1.5.0) |
 | `app/js/tizen-mock.js` | Test shim. It does nothing when the real `window.tizen` exists (on the TV) |
 | `app/icon.png` | App icon |
 | `CreignificentCommandDeck-unsigned.wgt` | Unsigned zip-format .wgt (config.xml at the root). **Not signed.** |
