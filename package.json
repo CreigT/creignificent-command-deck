@@ -1,12 +1,12 @@
 {
   "name": "creignificent-command-deck",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "CREIGNIFICENT Command Deck - a TV startup dashboard for Samsung Tizen TVs (TizenBrew app module).",
   "packageType": "app",
   "appName": "CREIGNIFICENT Command Deck",
   "appPath": "app/index.html",
   "serviceFile": "service/service.js",
-  "keys": ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaTrackNext", "MediaTrackPrevious", "MediaRewind", "MediaFastForward"],
+  "keys": ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaTrackNext", "MediaTrackPrevious", "MediaRewind", "MediaFastForward", "ColorF3Blue"],
   "license": "UNLICENSED",
   "author": "CREIGNIFICENT LLC"
 }

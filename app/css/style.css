@@ -217,3 +217,54 @@ h1, .hero h1{font-size:58px;line-height:1;margin-top:8px}
 
 .s-name,.s-label,.ent-name,.ent-label{display:block}
 .c-green{color:#00e5a0}.c-red{color:#ff6b6b}.c-yellow{color:#ffd93d}
+
+/* ---------- Contract Board entry on the home page (v1.1.0) ---------- */
+.cb-entry{display:flex;align-items:center;gap:12px;height:40px;padding:0 18px;border-radius:14px;background:linear-gradient(135deg,rgba(0,229,160,.16),rgba(18,24,32,.85));border:1px solid rgba(0,229,160,.45);font-size:19px;font-weight:800;white-space:nowrap}
+.cb-entry .cb-entry-key{display:inline-grid;place-items:center;min-width:34px;height:26px;padding:0 8px;border-radius:7px;background:#2f6fe0;color:#fff;font-size:14px;letter-spacing:.5px}
+.cb-entry .cb-entry-sub{font-weight:600;color:#c3ced7;font-size:17px}
+footer .hint{gap:14px}
+
+/* ---------- Contract Board page (v1.1.0) ---------- */
+.cb{position:absolute;inset:0;z-index:40;background:radial-gradient(ellipse at 50% 0%,#0d1b20 0%,var(--bg) 65%);padding:34px 56px 0}
+.cb[hidden]{display:none}
+.cb-head{display:flex;align-items:flex-end;justify-content:space-between;height:84px}
+.cb-title{display:flex;align-items:baseline;gap:18px}
+.cb-page{white-space:nowrap;padding:6px 10px;border-radius:8px;background:rgba(0,229,160,.14);border:1px solid rgba(0,229,160,.5);color:var(--green);font:800 15px/1 Inter,Arial,sans-serif;letter-spacing:1.4px}
+.cb-title h1{font:800 58px/1 "Space Grotesk",Inter,sans-serif;letter-spacing:-1.5px}
+.cb-sub{font-size:22px;color:#c3ced7;font-weight:600}
+.cb-status{font-size:21px;font-weight:700;color:#c3ced7;padding:10px 16px;border-radius:12px;background:rgba(18,24,32,.72);border:1px solid rgba(255,255,255,.13)}
+.cb-status.ok{color:var(--green)}
+.cb-status.warn{color:var(--yellow)}
+.cb-status.bad{color:var(--red)}
+.cb-main{display:flex;gap:24px;margin-top:22px;height:846px}
+.cb-lists{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:18px}
+.cb-sec{display:flex;flex-direction:column;min-height:0}
+#cbPrimarySec{flex:1.5 1 0}
+#cbSecondarySec{flex:1 1 0}
+.cb-sec-title{font-size:21px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#d4dde4;margin-bottom:10px}
+.cb-list{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+.cb-row{padding:12px 18px;border-radius:16px;background:linear-gradient(145deg,rgba(30,42,56,.78),rgba(18,24,32,.82));border:1px solid rgba(255,255,255,.12)}
+.cb-row.selected{outline:4px solid var(--green);outline-offset:-2px;box-shadow:0 0 30px rgba(0,229,160,.3)}
+.cb-row-top{display:flex;align-items:center;gap:16px}
+.cb-row-title{flex:1;min-width:0;font-size:24px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-days{flex:none;font-size:19px;font-weight:800;color:var(--green);padding:5px 10px;border-radius:8px;background:rgba(0,229,160,.1)}
+.cb-days.urgent{color:#fff;background:#d7263d}
+.cb-row-meta{display:flex;gap:18px;margin-top:6px;font-size:18px;color:#c3ced7;font-weight:600;white-space:nowrap;overflow:hidden}
+.cb-row-meta span{overflow:hidden;text-overflow:ellipsis}
+.cb-empty{padding:22px;border-radius:16px;border:1px dashed rgba(255,255,255,.2);color:#c3ced7;font-size:22px;font-weight:600}
+.cb-detail{width:520px;flex:none;border-radius:24px;padding:26px 28px;background:linear-gradient(145deg,rgba(30,42,56,.78),rgba(18,24,32,.82));border:1px solid rgba(255,255,255,.13);display:flex;flex-direction:column;overflow:hidden}
+.cb-detail-empty{font-size:24px;color:#c3ced7;font-weight:600}
+.cb-d-label{font-size:16px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--green)}
+.cb-d-title{margin-top:8px;font-size:28px;line-height:1.2;font-weight:800;max-height:102px;overflow:hidden}
+.cb-d-grid{display:flex;flex-wrap:wrap;margin-top:14px}
+.cb-kv{width:50%;padding:6px 10px 6px 0}
+.cb-k{font-size:15px;color:#9fadb8;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.cb-v{font-size:20px;font-weight:700;margin-top:2px}
+.cb-v.urgent{color:var(--red)}
+.cb-qr{margin:14px auto 0;width:250px;height:250px;background:#fff;border-radius:12px;padding:6px}
+.cb-qr svg{width:100%;height:100%;display:block}
+.cb-qr-note{margin-top:10px;text-align:center;font-size:19px;font-weight:700;color:var(--green)}
+.cb-url{margin-top:4px;text-align:center;font-size:14px;color:#9fadb8;word-break:break-all}
+.cb-foot{position:absolute;left:56px;right:56px;top:1024px;height:32px;display:flex;align-items:center;justify-content:space-between;font-size:18px;color:#c3ced7;font-weight:600}
+.cb-foot strong{color:var(--text)}
+.cb-hint span{margin:0 6px}

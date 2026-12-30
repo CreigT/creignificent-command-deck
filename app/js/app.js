@@ -87,6 +87,14 @@
     $('bizCards').appendChild(register(b,3,d));
   });
   rows=rows.filter(function(r){return r.length});
+  var cbEntry=$('cbEntry');
+  if(cbEntry){
+    cbEntry._data={name:'Contract Board',label:'SAM.gov opportunities',preview:'SAM.gov opportunities',icon:'calendar',kind:'contracts'};
+    cbEntry._row=rows.length;cbEntry._col=0;cbEntry.tabIndex=-1;
+    rows.push([cbEntry]);
+    cbEntry.addEventListener('click',function(){focusTile(cbEntry);openTile(cbEntry)});
+    cbEntry.addEventListener('focus',function(){if(current!==cbEntry)setVisual(cbEntry)});
+  }
   rows.forEach(function(r,i){r.forEach(function(b){b._row=i})});
 
   var current=null;
@@ -174,14 +182,29 @@
     var id=ids[0],log=['tizen:'+(T&&T.application?'yes':'no')];
     if(svcNote)log.push(svcNote);
     toast('Opening '+name+'...',false);
+    var restFailed=0,wsDone=false,wsSucceeded=false,reportedFailure=false;
+    function reportFailure(){
+      if(wsDone&&!wsSucceeded&&restFailed===TV_HOSTS.length&&!reportedFailure){
+        reportedFailure=true;
+        toast(name+' could not be opened. Make sure it is installed from the Samsung App Store, or open it from the TV Home screen. ('+log.join(' ')+')',true);
+      }
+    }
+    function onRestFailure(){restFailed++;reportFailure();}
     TV_HOSTS.forEach(function(h){
-      try{ if(typeof fetch==='function') fetch('http://'+h+':8001/api/v2/applications/'+encodeURIComponent(id),{method:'POST',mode:'no-cors'}).catch(function(){}); }catch(e){}
+      var request=null;
+      try{ if(typeof fetch==='function') request=fetch('http://'+h+':8001/api/v2/applications/'+encodeURIComponent(id),{method:'POST',mode:'no-cors'}); }catch(e){}
+      if(request)request.then(function(){},onRestFailure);else restFailed++;
     });
     var pending=TV_HOSTS.length;
     TV_HOSTS.forEach(function(h){
       wsLaunch(h,id,function(r){
         log.push((h==='127.0.0.1'?'local':'lan')+':'+r);
-        if(--pending===0){ toast('Opening '+name+' ('+log.join(' ')+')',false); }
+        if(r==='ws-sent')wsSucceeded=true;
+        if(--pending===0){
+          wsDone=true;
+          toast('Opening '+name+' ('+log.join(' ')+')',false);
+          reportFailure();
+        }
       });
     });
   }
@@ -267,6 +290,7 @@
     if(d.kind==='app')launchApp(d.name);
     else if(d.kind==='hdmi')openHdmi(d.name);
     else if(d.kind==='usb')openUsb();
+    else if(d.kind==='contracts'){if(window.ContractBoard)window.ContractBoard.open();}
     else if(d.kind==='settings')showDialog('Settings','Use the Settings button on your TV remote to change TV settings. This dashboard does not change any TV settings.');
     else showDialog(d.name,cardDialogText(d));
   }
@@ -430,7 +454,7 @@
   /* ---------- Remote keys ---------- */
   function registerKeys(){
     if(!T||!T.tvinputdevice||!T.tvinputdevice.registerKey)return;
-    ['MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaTrackNext','MediaTrackPrevious','MediaRewind','MediaFastForward'].forEach(function(k){
+    ['MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaTrackNext','MediaTrackPrevious','MediaRewind','MediaFastForward','ColorF3Blue'].forEach(function(k){
       try{T.tvinputdevice.registerKey(k)}catch(e){}
     });
   }
@@ -438,6 +462,9 @@
 
   document.addEventListener('keydown',function(e){
     var k=e.key,code=e.keyCode;
+    var blue=code===406||k==='ColorF3Blue';
+    if(window.ContractBoard&&ContractBoard.isOpen()){ContractBoard.key(e);return;}
+    if(blue&&!usbOpen&&!modal.classList.contains('open')){e.preventDefault();if(window.ContractBoard)ContractBoard.open();return;}
     var dirs={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Up:'up',Down:'down',Left:'left',Right:'right'};
     var dir=dirs[k]||({37:'left',38:'up',39:'right',40:'down'})[code];
     var ok=k==='Enter'||k===' '||code===13;
@@ -680,9 +707,11 @@
   }
   draw();if(!reduced)requestAnimationFrame(animate);
 
+  if(window.ContractBoard)ContractBoard.init({svcRequest:svcRequest,inTizenBrew:inTizenBrew,onClose:function(){if(current)current.focus({preventScroll:true});}});
+
   // Start on Disney+, matching the approved mockup.
   focusTile(rows[2][4]);
 
   // Expose a small read-only state hook for automated tests.
-  window.__deck={getFocus:function(){return current?current._data.name:null},rows:function(){return rows.map(function(r){return r.map(function(b){return b._data.name})})},tracks:function(){return tracks.map(function(t){return t.title})}};
+  window.__deck={board:function(){return window.ContractBoard?ContractBoard.state():null},getFocus:function(){return current?current._data.name:null},rows:function(){return rows.map(function(r){return r.map(function(b){return b._data.name})})},tracks:function(){return tracks.map(function(t){return t.title})}};
 })();

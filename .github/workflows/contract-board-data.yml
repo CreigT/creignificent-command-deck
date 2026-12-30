@@ -1,0 +1,53 @@
+# Builds the Contract Board data file once a day from SAM.gov's public daily
+# Contract Opportunities CSV extract (no key needed) and publishes the small
+# filtered JSON on the "data" branch. It never commits to main.
+#
+# Scheduled runs start only after this file is on the default branch (main).
+# Publishing needs "Read and write permissions" for workflows:
+# Settings > Actions > General > Workflow permissions.
+name: Contract Board data
+
+on:
+  schedule:
+    - cron: '40 11 * * *'   # 3:40 AM Pacific standard time, after SAM.gov's daily extract
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: contract-board-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the SAM.gov CSV extract and filter it
+        run: |
+          python3 scripts/contract_board_filter.py --download --csv "$RUNNER_TEMP/ContractOpportunitiesFullCSV.csv" --out "$RUNNER_TEMP/contracts.json"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['counts'])" "$RUNNER_TEMP/contracts.json"
+
+      - name: Publish contracts.json to the data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$repo" data >/dev/null 2>&1; then
+            git clone --depth 1 --branch data "$repo" "$RUNNER_TEMP/data"
+          else
+            mkdir -p "$RUNNER_TEMP/data"
+            git -C "$RUNNER_TEMP/data" init -q
+            git -C "$RUNNER_TEMP/data" checkout -q -b data
+            git -C "$RUNNER_TEMP/data" remote add origin "$repo"
+          fi
+          cd "$RUNNER_TEMP/data"
+          cp "$RUNNER_TEMP/contracts.json" contracts.json
+          git add contracts.json
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Contract Board data $(date -u +%Y-%m-%d)"
+          git push origin data
