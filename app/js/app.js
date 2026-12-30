@@ -182,14 +182,29 @@
     var id=ids[0],log=['tizen:'+(T&&T.application?'yes':'no')];
     if(svcNote)log.push(svcNote);
     toast('Opening '+name+'...',false);
+    var restFailed=0,wsDone=false,wsSucceeded=false,reportedFailure=false;
+    function reportFailure(){
+      if(wsDone&&!wsSucceeded&&restFailed===TV_HOSTS.length&&!reportedFailure){
+        reportedFailure=true;
+        toast(name+' could not be opened. Make sure it is installed from the Samsung App Store, or open it from the TV Home screen. ('+log.join(' ')+')',true);
+      }
+    }
+    function onRestFailure(){restFailed++;reportFailure();}
     TV_HOSTS.forEach(function(h){
-      try{ if(typeof fetch==='function') fetch('http://'+h+':8001/api/v2/applications/'+encodeURIComponent(id),{method:'POST',mode:'no-cors'}).catch(function(){}); }catch(e){}
+      var request=null;
+      try{ if(typeof fetch==='function') request=fetch('http://'+h+':8001/api/v2/applications/'+encodeURIComponent(id),{method:'POST',mode:'no-cors'}); }catch(e){}
+      if(request)request.then(function(){},onRestFailure);else restFailed++;
     });
     var pending=TV_HOSTS.length;
     TV_HOSTS.forEach(function(h){
       wsLaunch(h,id,function(r){
         log.push((h==='127.0.0.1'?'local':'lan')+':'+r);
-        if(--pending===0){ toast('Opening '+name+' ('+log.join(' ')+')',false); }
+        if(r==='ws-sent')wsSucceeded=true;
+        if(--pending===0){
+          wsDone=true;
+          toast('Opening '+name+' ('+log.join(' ')+')',false);
+          reportFailure();
+        }
       });
     });
   }

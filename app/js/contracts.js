@@ -76,14 +76,95 @@
     document.getElementById('stage').appendChild(root);
   }
 
+  /* nth Sunday of a month (month is 0-based), as a UTC timestamp */
+  function nthSundayUtc(year, month, n, hour) {
+    var first = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    return Date.UTC(year, month, 1 + (7 - first) % 7 + (n - 1) * 7, hour);
+  }
+
+  /* Calendar date in America/Los_Angeles, expressed as UTC midnight so that
+     subtracting two dates gives whole days across daylight-saving changes. */
+  function ptCalendarDay(ms) {
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric' })
+        .formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+      if (p.year && p.month && p.day) return Date.UTC(+p.year, +p.month - 1, +p.day);
+    } catch (e) { /* use the US Pacific time rules below */ }
+    var year = new Date(ms).getUTCFullYear();
+    var dst = ms >= nthSundayUtc(year, 2, 2, 10) && ms < nthSundayUtc(year, 10, 1, 9);
+    var d = new Date(ms + (dst ? -7 : -8) * 60 * 60 * 1000);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+
   function daysInfo(deadline) {
     var t = Date.parse(deadline);
     if (isNaN(t)) return { text: 'Deadline not listed', urgent: false, t: 0 };
-    var left = t - Date.now();
+    var now = Date.now();
+    var left = t - now;
     if (left <= 0) return { text: 'Closed', urgent: false, t: t, closed: true };
-    var days = Math.floor(left / DAY);
-    var text = days === 0 ? 'Due today' : (days === 1 ? '1 day left' : days + ' days left');
+    var days = Math.round((ptCalendarDay(t) - ptCalendarDay(now)) / DAY);
+    var text = days <= 0 ? 'Due today' : (days === 1 ? 'Due tomorrow' : days + ' days left');
     return { text: text, urgent: left < 3 * DAY, t: t };
+  }
+
+  function normText(value) {
+    return String(value || '').toLowerCase().replace(/[^0-9a-z]+/g, ' ').replace(/^ +| +$/g, '');
+  }
+
+  function normTitle(value) {
+    var s = String(value || '');
+    s = s.replace(/^\s*[A-Za-z0-9]{1,4}--\s*/, '');
+    s = s.replace(/(?:\s*[,;:\-]\s*|\s*\(\s*|\s+)(?:a\.?k\.?a\.?|also known as)\s+.*$/i, '');
+    return normText(s.replace(/&/g, ' and '));
+  }
+
+  function noticeRank(type) {
+    var t = String(type || '').toLowerCase().replace(/^\s+|\s+$/g, '');
+    if (t === 'solicitation' || t === 'combined synopsis/solicitation') return 3;
+    if (t === 'presolicitation') return 2;
+    if (t === 'special notice' || t === 'sources sought') return 1;
+    return 0;
+  }
+
+  function better(a, b) {
+    var ra = noticeRank(a.type), rb = noticeRank(b.type);
+    if (ra !== rb) return ra > rb;
+    var pa = String(a.posted || ''), pb = String(b.posted || '');
+    if (pa !== pb) return pa > pb;
+    return String(a.id || '') > String(b.id || '');
+  }
+
+  /* Defensive merge for data files published by an earlier filter. */
+  function dedupe(list) {
+    var parent = [], seen = Object.create(null), best = {}, out = [], i;
+    function find(n) {
+      while (parent[n] !== n) n = parent[n];
+      return n;
+    }
+    for (i = 0; i < list.length; i++) parent.push(i);
+    for (i = 0; i < list.length; i++) {
+      var it = list[i], keys = [];
+      var sol = String(it.sol || '').replace(/^\s+|\s+$/g, '').toUpperCase();
+      if (sol) keys.push(JSON.stringify(['sol', sol]));
+      if (it.id) keys.push(JSON.stringify(['id', String(it.id)]));
+      var title = normTitle(it.title), agency = normText(it.agency || it.department);
+      var deadline = Date.parse(it.deadline);
+      if (title && agency && !isNaN(deadline)) keys.push(JSON.stringify(['title', title, agency, deadline]));
+      for (var j = 0; j < keys.length; j++) {
+        var key = keys[j];
+        if (Object.prototype.hasOwnProperty.call(seen, key)) {
+          var a = find(i), b = find(seen[key]);
+          if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+        } else seen[key] = i;
+      }
+    }
+    for (i = 0; i < list.length; i++) {
+      var rootIndex = find(i);
+      if (!Object.prototype.hasOwnProperty.call(best, rootIndex) || better(list[i], list[best[rootIndex]])) best[rootIndex] = i;
+    }
+    for (i = 0; i < list.length; i++) if (best[find(i)] === i) out.push(list[i]);
+    return out;
   }
 
   function data() { return state.resp && state.resp.ok && state.resp.data ? state.resp.data : null; }
@@ -200,6 +281,7 @@
           c._section = sec;
           out.push(c);
         });
+        out = dedupe(out);
         out.sort(function (a, b) { return Date.parse(a.deadline) - Date.parse(b.deadline); });
         return out;
       }

@@ -15,7 +15,8 @@ CREIGNIFICENT LLC:
 
 Only notices that are active, are not award notices or justifications, and have
 a response deadline in the future are kept. Repeat postings of the same
-solicitation are merged, keeping the newest posting.
+opportunity (same solicitation number, or same title, agency and deadline)
+are merged, keeping the most actionable and then the newest posting.
 
 Usage:
   python3 scripts/contract_board_filter.py --csv ContractOpportunitiesFullCSV.csv --out contracts.json
@@ -225,13 +226,69 @@ def item_of(row, deadline, how=''):
     }
 
 
+NOTICE_PRIORITY = {
+    'solicitation': 3,
+    'combined synopsis/solicitation': 3,
+    'presolicitation': 2,
+    'special notice': 1,
+    'sources sought': 1,
+}
+
+
+def norm_text(value):
+    return re.sub(r'[^0-9a-z]+', ' ', (value or '').lower()).strip()
+
+
+def norm_title(value):
+    # Ignore a trailing alternate name, e.g. ', aka "Connects"', and a leading
+    # classification code such as 'S--' or 'S201--'. Displayed titles stay as posted.
+    value = re.sub(r'^\s*[A-Za-z0-9]{1,4}--\s*', '', value or '')
+    value = re.sub(r'(?:\s*[,;:\-]\s*|\s*\(\s*|\s+)(?:a\.?k\.?a\.?|also known as)\s+.*$', '', value, flags=re.I)
+    value = value.replace('&', ' and ')
+    return norm_text(value)
+
+
 def dedupe(items):
+    """Merge notices with the same solicitation number or the same normalized
+    title, agency and deadline. Keep the most actionable, then newest, notice."""
+    parent = list(range(len(items)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    seen = {}
+    for i, it in enumerate(items):
+        keys = []
+        sol = (it.get('sol') or '').strip().upper()
+        if sol:
+            keys.append(('sol', sol))
+        if it.get('id'):
+            keys.append(('id', it['id']))
+        title = norm_title(it.get('title'))
+        agency = norm_text(it.get('agency') or it.get('department'))
+        deadline = parse_deadline(it.get('deadline'))
+        if title and agency and deadline is not None:
+            keys.append(('title', title, agency, deadline.timestamp()))
+        for key in keys:
+            if key in seen:
+                a, b = find(i), find(seen[key])
+                if a != b:
+                    parent[max(a, b)] = min(a, b)
+            else:
+                seen[key] = i
+
+    def rank(it):
+        return (NOTICE_PRIORITY.get((it.get('type') or '').strip().lower(), 0),
+                it.get('posted') or '', it.get('id') or '')
+
     best = {}
-    for it in items:
-        key = it['sol'].upper() if it['sol'] else it['id']
-        cur = best.get(key)
-        if cur is None or it['posted'] > cur['posted']:
-            best[key] = it
+    for i, it in enumerate(items):
+        root = find(i)
+        if root not in best or rank(it) > rank(best[root]):
+            best[root] = it
     out = list(best.values())
     out.sort(key=lambda x: (x['deadline'], x['title']))
     return out
@@ -239,7 +296,7 @@ def dedupe(items):
 
 def build(rows, now, secondary_limit=8):
     stats = {'rows': 0, 'openRows': 0, 'janitorialNationwide': 0, 'primaryBeforeDedupe': 0,
-             'aiCandidates': 0, 'primaryBeforeDedupe': 0}
+             'aiCandidates': 0}
     primary, secondary = [], []
     for row in rows:
         stats['rows'] += 1

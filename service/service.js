@@ -402,7 +402,7 @@
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
     var url = str(x.url, 200);
     if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
-    return { id: str(x.id, 40), title: str(x.title, 180), agency: str(x.agency, 80), department: str(x.department, 80),
+    return { id: str(x.id, 40), sol: str(x.sol, 60), posted: str(x.posted, 25), title: str(x.title, 180), agency: str(x.agency, 80), department: str(x.department, 80),
              setAside: str(x.setAside, 120), city: str(x.city, 60), state: str(x.state, 4), deadline: str(x.deadline, 32),
              type: str(x.type, 40), naics: str(x.naics, 8), psc: str(x.psc, 6), url: url };
   }
