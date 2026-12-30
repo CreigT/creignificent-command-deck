@@ -7,11 +7,11 @@ and writes a small JSON file with the open opportunities that matter to
 CREIGNIFICENT LLC:
 
   primary    janitorial / custodial work (NAICS 561720, or PSC S201, or
-             NAICS 561790 / 561210 with a cleaning word in the title) whose
-             place of performance is in Southern California
-  secondary  AI and cybersecurity work (NAICS 541511, 541512, 541519, 541690,
-             or an IT/telecom NAICS with a cyber or AI word in the title),
-             nationwide, kept short
+             NAICS 561790 / 561210 / 561730 with a cleaning word in the title):
+             Southern California, then the rest of California, then US notices
+             with a small-business-type set-aside (up to 25)
+  secondary  AI, cybersecurity and related IT work, nationwide, by title
+             keyword and IT category (up to 15)
 
 Only notices that are active, are not award notices or justifications, and have
 a response deadline in the future are kept. Repeat postings of the same
@@ -46,14 +46,79 @@ OPEN_TYPES_EXCLUDED = {
 
 JANITOR_NAICS = {'561720'}
 JANITOR_WORDS = re.compile(r'janitor|custodial|cleaning|housekeep', re.I)
-AI_NAICS = {'541511', '541512', '541519', '541690'}
+AI_NAICS = {'541511', '541512', '541513', '541519', '541690', '541715', '518210'}
+AI_PSC_PREFIX = ('D3', 'DA', 'DB', 'DC', 'DD', 'DE', 'DF', 'DG', 'DH', 'DJ', 'DK', 'DL', 'DM', 'DN', 'R4')
+AI_CENTRAL = re.compile(
+    r'\bAI\b|\bA\.I\.|(?i:artificial intelligence|machine learning|deep learning|generative ai|'
+    r'large language models?|\bLLMs?\b)')
+CYBER_WORDS = re.compile(
+    r'\bcyber\w*|\binfo ?sec\b|information security|\bIT security\b|network security|'
+    r'penetration test\w*|vulnerabilit\w*|security operations|\bSOC\b|zero[ -]trust', re.I)
 AI_WORDS = re.compile(
-    r'cyber ?security|cybersecurity|\bcyber\b|artificial intelligence|machine learning|'
-    r'information security|penetration test|vulnerabilit|security operations|zero trust', re.I)
-AI_WORDS_TITLE = re.compile(
-    r'cyber ?security|cybersecurity|\bcyber\b|artificial intelligence|machine learning|'
-    r'information security|penetration test|vulnerabilit|security operations|zero trust|\bAI\b', re.I)
-AI_OTHER_NAICS_PREFIX = ('5178', '5182', '5415', '6114')
+    r'\bcyber\w*|artificial intelligence|machine learning|deep learning|\bLLMs?\b|'
+    r'\binfo ?sec\b|secur\w*|penetration test\w*|vulnerabilit\w*|\bSOC\b|zero[ -]trust|'
+    r'\bdata\b|\bdatabases?\b|\bdatasets?\b|\bnetworks?\b|\bnetworking\b|\bcloud\b', re.I)
+AI_TRAINING = re.compile(r'\btraining\b|\btraining course|\bworkshop\b|\bwebinar\b', re.I)
+AI_MEDICAL = re.compile(
+    r'\bmedical equipment\b|\bmedical devices?\b|\bsurgical\b|\bultrasound\b|\bMRI\b|'
+    r'\bdental equipment\b|\blaboratory equipment\b|\bX-ray\b', re.I)
+AI_NON_IT = re.compile(
+    r'\bhome ?land security\b|\bDHS\b|\btransportation security administration\b|\bTSA\b|'
+    r'\bnational security agency\b|\bsocial security\b|\bdata rights\b', re.I)
+AI_PURCHASE = re.compile(r'\bhardware\b|\bsubscriptions?\b|\bsole[ -]?source\b|\bnotice of intent to award\b', re.I)
+AI_PHYSICAL = re.compile(
+    r'\bsecurity guards?\b|\bguard services?\b|\bphysical security\b|\blift security\b|'
+    r'\bLenel\b|\baccess control (?:hardware|doors?)\b|\benvironmental security\b|'
+    r'\bundersea security\b|\benergy security\b|\bfood security\b|\bacquisition security\b|'
+    r'\btransportation security equipment\b|\binfrastructure security\b.*\bfenc|'
+    r'\bbattery network\b|\bspace relay\b|\bradio telescope\b', re.I)
+
+SMALL_SETASIDE_CODES = {
+    'SBA', 'SBP', 'ESB', '8A', '8AN', 'HZC', 'HZS', 'SDVOSBC', 'SDVOSBS',
+    'WOSB', 'WOSBSS', 'EDWOSB', 'EDWOSBSS',
+}
+SMALL_SETASIDE_TEXT = re.compile(
+    r'small business|\b8\s*\(?a\)?|hubzone|\b(?:SDVOSB|WOSB|EDWOSB)\b|'
+    r'women.owned|women.owned|veteran.owned small', re.I)
+
+STATES = {
+ 'AL':'Alabama','AK':'Alaska','AZ':'Arizona','AR':'Arkansas','CA':'California',
+ 'CO':'Colorado','CT':'Connecticut','DE':'Delaware','DC':'District of Columbia',
+ 'FL':'Florida','GA':'Georgia','HI':'Hawaii','ID':'Idaho','IL':'Illinois',
+ 'IN':'Indiana','IA':'Iowa','KS':'Kansas','KY':'Kentucky','LA':'Louisiana',
+ 'ME':'Maine','MD':'Maryland','MA':'Massachusetts','MI':'Michigan','MN':'Minnesota',
+ 'MS':'Mississippi','MO':'Missouri','MT':'Montana','NE':'Nebraska','NV':'Nevada',
+ 'NH':'New Hampshire','NJ':'New Jersey','NM':'New Mexico','NY':'New York',
+ 'NC':'North Carolina','ND':'North Dakota','OH':'Ohio','OK':'Oklahoma','OR':'Oregon',
+ 'PA':'Pennsylvania','RI':'Rhode Island','SC':'South Carolina','SD':'South Dakota',
+ 'TN':'Tennessee','TX':'Texas','UT':'Utah','VT':'Vermont','VA':'Virginia',
+ 'WA':'Washington','WV':'West Virginia','WI':'Wisconsin','WY':'Wyoming',
+ 'PR':'Puerto Rico','GU':'Guam','VI':'Virgin Islands',
+}
+ZIP_STATES = {}
+for _spec in (
+ '005-005 NY;006-007 PR;008-008 VI;009-009 PR;010-027 MA;028-029 RI;030-038 NH;'
+ '039-049 ME;050-059 VT;060-069 CT;070-089 NJ;100-149 NY;150-196 PA;197-199 DE;'
+ '200-205 DC;206-219 MD;220-246 VA;247-268 WV;270-289 NC;290-299 SC;300-319 GA;'
+ '320-339 FL;341-342 FL;344-344 FL;346-347 FL;349-349 FL;350-369 AL;370-385 TN;'
+ '386-397 MS;398-399 GA;400-427 KY;430-459 OH;460-479 IN;480-499 MI;500-528 IA;'
+ '530-549 WI;550-567 MN;570-577 SD;580-588 ND;590-599 MT;600-629 IL;630-658 MO;'
+ '660-679 KS;680-693 NE;700-714 LA;716-729 AR;730-731 OK;733-733 TX;734-749 OK;'
+ '750-799 TX;800-816 CO;820-831 WY;832-838 ID;840-847 UT;850-865 AZ;870-884 NM;'
+ '885-885 TX;889-898 NV;900-961 CA;967-968 HI;969-969 GU;970-979 OR;980-994 WA;'
+ '995-999 AK').split(';'):
+ _range, _st = _spec.split()
+ _lo, _hi = _range.split('-')
+ for _z in range(int(_lo), int(_hi) + 1):
+  ZIP_STATES['%03d' % _z] = _st
+ZIP_STATES['055'] = 'MA'
+
+_NAMES = '|'.join(re.escape(n) for n in sorted(STATES.values(), key=len, reverse=True))
+_NAME_TO_ABBR = {n.lower(): k for k, n in STATES.items()}
+STATE_NAME = re.compile(r'\b(' + _NAMES + r')\b', re.I)
+_ABBR = '|'.join(STATES)
+STATE_AFTER_COMMA = re.compile(r',\s*(' + _ABBR + r')\b')
+TITLE_ABBR = re.compile(r'(?<![A-Za-z0-9])(' + _ABBR + r')(?:\d{2,3})?(?![A-Za-z0-9])')
 
 # Southern California: Los Angeles, Orange, Riverside, San Bernardino, San Diego,
 # Ventura, Imperial, Kern and Santa Barbara counties, by ZIP code.
@@ -160,20 +225,150 @@ def is_janitorial(row):
     title = row.get('Title') or ''
     if naics in JANITOR_NAICS or psc == 'S201':
         return True
-    if naics in ('561790', '561210') and JANITOR_WORDS.search(title):
+    if naics in ('561790', '561210', '561730') and JANITOR_WORDS.search(title):
         return True
     return False
 
 
 def is_ai_cyber(row):
     naics = (row.get('NaicsCode') or '').strip()
+    psc = (row.get('ClassificationCode') or '').strip().upper()
     title = row.get('Title') or ''
-    if naics in AI_NAICS:
-        return bool(AI_WORDS_TITLE.search(title))
-    if naics.startswith(AI_OTHER_NAICS_PREFIX) and AI_WORDS.search(title):
+    if naics not in AI_NAICS and not psc.startswith(AI_PSC_PREFIX):
+        # Keep earlier telecom and IT matches for explicitly cyber or AI work.
+        if not (naics.startswith(('5178', '5182', '5415')) and
+                (CYBER_WORDS.search(title) or re.search(r'artificial intelligence|machine learning', title, re.I))):
+            return False
+    central_ai = bool(AI_CENTRAL.search(title))
+    if (AI_TRAINING.search(title) or AI_MEDICAL.search(title) or psc.startswith('65')) and not central_ai:
+        return False
+    if not central_ai:
+        if AI_PHYSICAL.search(title) or AI_PURCHASE.search(title):
+            return False
+        # Manufacturing industries: buying equipment rather than a service.
+        if naics[:2] in ('31', '32', '33') and not CYBER_WORDS.search(title):
+            return False
+    # Agency names such as "Department of Homeland Security" do not describe the work.
+    meaningful = AI_NON_IT.sub(' ', title)
+    if central_ai:
         return True
-    return False
+    return bool(AI_WORDS.search(meaningful))
 
+
+def small_business_setaside(row):
+    code = (row.get('SetASideCode') or '').strip().upper()
+    text = (row.get('SetASide') or '').strip()
+    if code in SMALL_SETASIDE_CODES:
+        return True
+    if text.lower() in ('', 'no set aside used', 'none', 'no set-aside'):
+        return False
+    return bool(SMALL_SETASIDE_TEXT.search(text))
+
+
+def foreign(row):
+    country = (row.get('PopCountry') or '').strip().upper()
+    state = (row.get('PopState') or '').strip().upper()
+    if country and country not in ('USA', 'US', 'UNITED STATES', 'UNITED STATES OF AMERICA'):
+        return True
+    return bool(state and state not in STATES)
+
+
+def states_in(text, title=False):
+    found = []
+    def add(st):
+        if st not in found:
+            found.append(st)
+    # Remove the District of Columbia name before looking for Washington.
+    if re.search(r'\bWashington,?\s+D\.?\s?C\b', text, re.I):
+        add('DC')
+        text = re.sub(r'\bWashington,?\s+D\.?\s?C\b', ' ', text, flags=re.I)
+    if re.search(r'\bWest Virginia\b', text, re.I):
+        add('WV')
+        text = re.sub(r'\bWest Virginia\b', ' ', text, flags=re.I)
+    for m in STATE_NAME.finditer(text):
+        name = m.group(1)
+        # "Washington" alone is ambiguous with Washington, DC.
+        if not title and name.lower() == 'washington':
+            continue
+        add(_NAME_TO_ABBR[name.lower()])
+    pattern = TITLE_ABBR if title else STATE_AFTER_COMMA
+    stripped = re.sub(r'^\s*[A-Za-z0-9]{1,4}--\s*', '', text)
+    for m in pattern.finditer(stripped):
+        st = m.group(1)
+        # Avoid common uppercase words in titles.
+        if title and st in ('IN', 'OR', 'ME', 'OK', 'HI', 'OH', 'ID', 'DE', 'LA', 'MA', 'PA') :
+            before = stripped[max(0, m.start()-2):m.start()]
+            if ',' not in before and not re.match(r'[A-Z]{2}\d', m.group(0)):
+                after = stripped[m.end():m.end()+6]
+                if not re.match(r'\s+\d{5}', after):
+                    # Allow an abbreviation attached to a title boundary or a
+                    # common directional phrase such as "Northern MA".
+                    if not re.search(r'(?:northern|southern|eastern|western|central|in)\s+$', stripped[:m.start()], re.I):
+                        continue
+        if title and st == 'VA':
+            # VA in a title often means the Department of Veterans Affairs.
+            before = stripped[max(0, m.start()-2):m.start()]
+            if ',' not in before and not re.search(r'(?:in)\s+$', stripped[:m.start()], re.I) and not re.match(r'VA\d', m.group(0)):
+                continue
+        add(st)
+    return found
+
+
+def location_of(row):
+    """Return (state, location source). Never use the contracting office as the
+    place where the work is performed."""
+    state = (row.get('PopState') or '').strip().upper()
+    if state in STATES:
+        return state, 'place'
+    if foreign(row):
+        return '', 'foreign'
+    z = zip5(row.get('PopZip'))
+    if z and z[:3] in ZIP_STATES:
+        return ZIP_STATES[z[:3]], 'zip'
+    title = row.get('Title') or ''
+    ts = states_in(title, title=True)
+    # Facility codes such as "IA058" identify a state; a separate note such as
+    # "(MS: 30, 47)" should not override that code.
+    coded = [m.group(1) for m in TITLE_ABBR.finditer(title)
+             if re.match(r'[A-Z]{2}\d', m.group(0))]
+    coded = list(dict.fromkeys(coded))
+    if len(ts) > 1 and len(coded) == 1 and not STATE_AFTER_COMMA.search(title):
+        ts = coded
+    if len(ts) == 1:
+        return ts[0], 'title'
+    if len(ts) > 1:
+        return '', 'multiple'
+    desc = re.sub(r'<[^>]+>', ' ', row.get('Description') or '')
+    # Prefer an explicitly stated place of performance.
+    for m in re.finditer(r'(?i)(?:place|location)s?\s+of\s+(?:performance|work)|performance\s+location', desc):
+        part = desc[m.end():m.end()+220]
+        found = states_in(part)
+        if len(found) == 1:
+            return found[0], 'description'
+    ds = states_in(desc)
+    if len(ds) == 1:
+        return ds[0], 'description'
+    return '', 'multiple' if len(ds) > 1 else 'unknown'
+
+
+def janitorial_location(row):
+    if foreign(row):
+        return None
+    state, source = location_of(row)
+    ok, how = socal_location(row)
+    if ok and state not in ('', 'CA'):
+        ok = False
+    if ok:
+        return 0, 'SoCal', 'CA', how
+    if state == 'CA':
+        return 1, 'California', 'CA', how
+    if foreign(row):
+        return None
+    if not state and source == 'unknown':
+        title = row.get('Title') or ''
+        if OTHER_CA_PLACES.search(title):
+            return 1, 'California', 'CA', how
+    return 2, state or 'US', state, how
 
 def clean(s, n):
     s = re.sub(r'\s+', ' ', (s or '')).strip()
@@ -294,17 +489,36 @@ def dedupe(items):
             newest[root] = it
     # The deadline comes from the newest posting in the group, so a newer
     # posting that shortened the deadline is not hidden by an older one.
+    groups = {}
+    for i, it in enumerate(items):
+        groups.setdefault(find(i), []).append(it)
     out = []
     for root, chosen in best.items():
         latest = newest[root]
         if latest is not chosen and latest.get('deadline') and latest.get('deadline') != chosen.get('deadline'):
             chosen = dict(chosen, deadline=latest['deadline'])
+        # Amendments often omit the location given in an earlier posting of the
+        # same opportunity. Reuse that posting's location rather than losing it.
+        if chosen.get('locationBadge') == 'US':
+            located = [it for it in groups[root] if it.get('locationBadge') not in (None, '', 'US')]
+            if located:
+                located.sort(key=lambda it: (it.get('posted') or '', it.get('id') or ''), reverse=True)
+                src = located[0]
+                chosen = dict(chosen)
+                for field in ('locationBadge', 'state', 'city', 'regionTier'):
+                    if field in src:
+                        chosen[field] = src[field]
         out.append(chosen)
     out.sort(key=lambda x: (x['deadline'], x['title']))
     return out
 
 
-def build(rows, now, secondary_limit=8):
+def deadline_key(it):
+    d = parse_deadline(it.get('deadline'))
+    return (d.timestamp() if d else 0, it.get('title') or '')
+
+
+def build(rows, now, secondary_limit=15, primary_limit=25):
     stats = {'rows': 0, 'openRows': 0, 'janitorialNationwide': 0, 'primaryBeforeDedupe': 0,
              'aiCandidates': 0}
     primary, secondary = [], []
@@ -320,16 +534,31 @@ def build(rows, now, secondary_limit=8):
         stats['openRows'] += 1
         if is_janitorial(row):
             stats['janitorialNationwide'] += 1
-            ok, how = socal_location(row)
-            if ok:
-                stats['primaryBeforeDedupe'] += 1
-                primary.append(item_of(row, dl, how))
+            loc = janitorial_location(row)
+            if loc is not None:
+                tier, badge, state, how = loc
+                if tier < 2 or small_business_setaside(row):
+                    stats['primaryBeforeDedupe'] += 1
+                    item = item_of(row, dl, how)
+                    item.update(regionTier=tier, locationBadge=badge, state=state or item['state'])
+                    primary.append(item)
         if is_ai_cyber(row):
             stats['aiCandidates'] += 1
-            secondary.append(item_of(row, dl))
-    primary = dedupe(primary)
+            item = item_of(row, dl)
+            state, source = location_of(row)
+            ok, _ = socal_location(row) if state == 'CA' else (False, '')
+            item['state'] = state or item['state']
+            item['locationBadge'] = 'SoCal' if ok else ('California' if state == 'CA' else (state or ('US' if not foreign(row) else 'Intl')))
+            secondary.append(item)
+    primary_all = dedupe(primary)
+    primary_all.sort(key=lambda x: (x['regionTier'],) + deadline_key(x))
+    primary = primary_all[:max(0, primary_limit)]
+    stats['primaryAfterDedupe'] = len(primary_all)
+    for tier, name in enumerate(('socal', 'california', 'nationwide')):
+        stats[name] = sum(1 for x in primary_all if x['regionTier'] == tier)
     secondary_all = dedupe(secondary)
-    secondary = secondary_all[:secondary_limit]
+    secondary_all.sort(key=deadline_key)
+    secondary = secondary_all[:max(0, secondary_limit)]
     stats['secondaryAfterDedupe'] = len(secondary_all)
     return primary, secondary, stats
 
@@ -351,7 +580,8 @@ def main():
     ap.add_argument('--download', action='store_true', help='download the CSV from SAM.gov first')
     ap.add_argument('--out', default='contracts.json', help='output JSON file')
     ap.add_argument('--now', help='override the current time (ISO), for tests')
-    ap.add_argument('--secondary-limit', type=int, default=8)
+    ap.add_argument('--secondary-limit', type=int, default=15)
+    ap.add_argument('--primary-limit', type=int, default=25)
     a = ap.parse_args()
 
     csv_path = a.csv
@@ -375,7 +605,7 @@ def main():
         if missing:
             print('CSV is missing columns:', sorted(missing), file=sys.stderr)
             return 2
-        primary, secondary, stats = build(reader, now, a.secondary_limit)
+        primary, secondary, stats = build(reader, now, a.secondary_limit, a.primary_limit)
 
     csv_time = datetime.datetime.fromtimestamp(os.path.getmtime(csv_path), datetime.timezone.utc)
     out = {
@@ -385,14 +615,18 @@ def main():
         'generatedAt': now.replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
         'csvDownloadedAt': csv_time.replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
         'filters': {
-            'primary': 'Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210 with a cleaning word), place of performance in Southern California, active, response deadline in the future',
-            'secondary': 'AI and cybersecurity (NAICS 541511, 541512, 541519, 541690 with a cyber or AI word in the title, or IT NAICS with a cyber or AI word in the title), nationwide, active, response deadline in the future',
+            'primary': 'Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210/561730 with a cleaning word), active, response deadline in the future: Southern California, rest of California, then nationwide small-business-type set-asides',
+            'secondary': 'AI, cybersecurity and related IT (IT and research NAICS or IT PSC, with a matching title keyword), nationwide, active, response deadline in the future',
         },
         'counts': {
             'rowsInExtract': stats['rows'],
             'openWithFutureDeadline': stats['openRows'],
             'janitorialNationwide': stats['janitorialNationwide'],
             'primary': len(primary),
+            'primaryTotal': stats['primaryAfterDedupe'],
+            'janitorialSocal': stats['socal'],
+            'janitorialCalifornia': stats['california'],
+            'janitorialNationwideSetAside': stats['nationwide'],
             'secondaryShown': len(secondary),
             'secondaryTotal': stats['secondaryAfterDedupe'],
         },

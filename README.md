@@ -63,10 +63,10 @@ The Command Deck has a second page, **Contract Board**. The home page stays the 
 - On the Contract Board, press **Back** or the **Blue** key to return to the home page. **Up / Down** chooses an opportunity, and **Left / Right** switches between the janitorial list and the AI and cybersecurity list.
 
 ### What it shows
-- **Southern California janitorial**: open notices for janitorial or custodial work (NAICS 561720, PSC S201, or NAICS 561790 / 561210 with a cleaning word in the title) with place of performance in Los Angeles, Orange, Riverside, San Bernardino, San Diego, Ventura, Imperial, Kern or Santa Barbara county. The heading also shows how many such notices are open nationwide.
-- **AI and cybersecurity, nationwide**: a short list (up to 8) of open notices in NAICS 541511, 541512, 541519 and 541690 with a cyber or AI word in the title, plus IT notices with a cyber or AI word in the title.
+- **Janitorial** (up to 25): open notices for janitorial or custodial work (NAICS 561720, PSC S201, or NAICS 561790 / 561210 / 561730 with a cleaning word in the title). Southern California comes first (Los Angeles, Orange, Riverside, San Bernardino, San Diego, Ventura, Imperial, Kern or Santa Barbara county), then the rest of California, then US notices with small-business-type set-asides (small business, 8(a), WOSB, SDVOSB, HUBZone). Each tier is sorted by deadline. The set-aside is shown as SAM.gov lists it and does not mean CREIGNIFICENT LLC qualifies for it.
+- **AI and cybersecurity** (up to 15): open nationwide notices in NAICS 541511, 541512, 541513, 541519, 541690, 541715 and 518210, or with an IT product service code, whose titles match cyber, security, AI, machine learning, data, network, SOC, zero trust or cloud keywords. Pure training notices and certain medical equipment, hardware, subscription and non-IT security notices are left out unless AI is central. Sorted by deadline.
 - Only active notices that are not award notices or justifications, and whose response deadline is still in the future, are listed. Repeat postings of the same opportunity (the same solicitation number, or the same title, agency and deadline) are merged, keeping the most actionable and then the newest posting.
-- Each row shows the title, agency, set-aside, city, response deadline in Pacific time, time left by Pacific calendar day ("Due today", "Due tomorrow", "N days left", or "Closed"; red when under 3 days) and notice type. The panel on the right shows the chosen notice with a QR code that opens its SAM.gov page. The QR code is drawn on the TV by the MIT-licensed qrcode-generator library in `app/js/vendor/`.
+- v1.2.0 places the two lists side by side with compact rows, showing eight or more opportunities in each at 1920 by 1080. Use **Up / Down** to scroll. Each heading shows the number listed out of the matching total. If one list is empty, its pane shrinks and the other list expands. Each row shows the title, a location badge (SoCal, California, state abbreviation, or US/Intl when no single state is known), the set-aside and the deadline. The panel on the right shows the full set-aside, agency, place, notice type, exact Pacific deadline and a QR code that opens its SAM.gov page. The QR code is drawn on the TV by the MIT-licensed qrcode-generator library.
 - The status line shows `Updated <date time> from SAM.gov`. If the helper cannot refresh, it adds `offline, showing last download`. If the file is more than 2 days old, it adds `older than 2 days`. If no data is available, the page says `Contract data not published yet` or `Contract data unavailable`.
 
 ### Where the data comes from
@@ -78,6 +78,8 @@ SAM.gov publishes a daily Contract Opportunities CSV extract with no key (about 
 To run the filter on a computer: `python3 scripts/contract_board_filter.py --download --out contracts.json` (Python 3.7 or newer, no extra packages).
 
 The workflow starts its daily schedule only after it is on `main`, and it can publish only if workflow permissions allow writing: **Settings > Actions > General > Workflow permissions > Read and write permissions**. Until `contracts.json` exists on the `data` branch, the Contract Board says `Contract data not published yet`.
+
+After updating from v1.1.1 to v1.2.0, run the **Contract Board data** workflow manually to publish the wider lists immediately; otherwise it happens at the next daily run.
 
 ## USB Music through the helper service (v1.1.1)
 

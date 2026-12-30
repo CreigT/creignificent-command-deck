@@ -1,7 +1,8 @@
 /* Contract Board, page 2 of the CREIGNIFICENT Command Deck (v1.1.0).
  *
  * Shows open federal contract opportunities from SAM.gov: janitorial work in
- * Southern California, and a short list of AI and cybersecurity work. The data
+ * Southern California, the rest of California and nationwide set-asides, and
+ * a list of AI and cybersecurity work. The data
  * comes from the helper service (GET /contracts on 127.0.0.1:18103), which
  * reads a small public JSON file built once a day from SAM.gov's daily CSV.
  * QR codes are drawn on the TV by the vendored qrcode-generator library.
@@ -209,31 +210,67 @@
     return { text: s, cls: 'ok' };
   }
 
+  function locationBadge(it) {
+    if (it.locationBadge) return it.locationBadge;
+    if (it._section === 'primary' && !it.locationBadge && typeof it.regionTier !== 'number') {
+      if (!data() || !data().counts || typeof data().counts.primaryTotal !== 'number') return 'SoCal';
+    }
+    return it.state === 'CA' ? 'California' : (it.state || 'US');
+  }
+
+  function shortSetAside(value) {
+    var v = String(value || '');
+    if (!v || /^no set[ -]?aside/i.test(v)) return 'No set-aside';
+    if (/8\s*\(?a\)?/i.test(v) && /8\(a\)|8a/i.test(v)) return '8(a)';
+    if (/service.disabled|SDVOSB/i.test(v)) return 'SDVOSB';
+    if (/EDWOSB|economically disadvantaged women/i.test(v)) return 'EDWOSB';
+    if (/WOSB|women.owned/i.test(v)) return 'WOSB';
+    if (/hubzone|historically underutilized/i.test(v)) return 'HUBZone';
+    if (/small business/i.test(v)) return /partial/i.test(v) ? 'Partial small business' : 'Small business';
+    return v;
+  }
+
+  function ptShortDate(ms) {
+    var p = ptParts(ms, { month: 'short', day: 'numeric' });
+    return p.month + ' ' + p.day;
+  }
+
   function row(it, idx) {
     var di = daysInfo(it.deadline);
     var r = el('div', 'cb-row');
     r._idx = idx;
     var top = el('div', 'cb-row-top');
     top.appendChild(el('div', 'cb-row-title', it.title));
-    var dl = el('div', 'cb-days' + (di.urgent ? ' urgent' : ''), di.text);
-    top.appendChild(dl);
     r.appendChild(top);
     var meta = el('div', 'cb-row-meta');
-    [it.agency, it.setAside, it.city + (it.state ? ', ' + it.state : ''), di.t ? 'Due ' + ptShort(di.t) + ' PT' : '', it.type].forEach(function (x) {
-      if (x) meta.appendChild(el('span', '', x));
-    });
+    var loc = locationBadge(it);
+    var locCls = loc === 'SoCal' ? ' cb-loc-socal' : (loc === 'California' ? ' cb-loc-ca' : '');
+    meta.appendChild(el('span', 'cb-badge cb-loc' + locCls, loc));
+    var sa = shortSetAside(it.setAside);
+    meta.appendChild(el('span', 'cb-badge cb-set' + (sa === 'No set-aside' ? ' cb-set-none' : ''), sa));
+    if (di.t) meta.appendChild(el('span', 'cb-date', ptShortDate(di.t))); meta.appendChild(el('span', 'cb-agency', it.agency || ''));
+    meta.appendChild(el('div', 'cb-days' + (di.urgent ? ' urgent' : ''), di.text));
     r.appendChild(meta);
     return r;
   }
 
-  function renderList(box, titleEl, list, label, offset) {
+  function renderList(box, titleEl, list, label, offset, total) {
     clear(box);
-    titleEl.textContent = label + ' \u00b7 ' + list.length;
+    clear(titleEl);
+    titleEl.appendChild(el('span', 'cb-sec-name', label));
+    titleEl.appendChild(el('span', 'cb-count', list.length + ' of ' + Math.max(list.length, total)));
+    box.parentNode.classList.toggle('is-empty', !list.length);
     if (!list.length) {
       box.appendChild(el('div', 'cb-empty', 'None open right now'));
       return;
     }
     list.forEach(function (it, i) { box.appendChild(row(it, offset + i)); });
+  }
+
+  function placeOf(it) {
+    var city = it.city || 'Not listed';
+    if (city === 'Not listed' && it.state) return it.state;
+    return city + (it.state ? ', ' + it.state : '');
   }
 
   function renderDetail() {
@@ -251,16 +288,19 @@
     }
     if (sel >= items.length) sel = items.length - 1;
     var it = items[sel], di = daysInfo(it.deadline);
-    box.appendChild(el('div', 'cb-d-label', it._section === 'primary' ? 'Southern California janitorial' : 'AI and cybersecurity'));
+    var detailLabel = it._section === 'primary' ? (locationBadge(it) === 'SoCal' ? 'Southern California janitorial' : 'Janitorial · ' + locationBadge(it)) : 'AI and cybersecurity';
+    box.appendChild(el('div', 'cb-d-label', detailLabel));
     box.appendChild(el('div', 'cb-d-title', it.title));
     var grid = el('div', 'cb-d-grid');
     function kv(k, v, cls) { var w = el('div', 'cb-kv'); w.appendChild(el('div', 'cb-k', k)); w.appendChild(el('div', 'cb-v' + (cls ? ' ' + cls : ''), v || 'Not listed')); grid.appendChild(w); }
     kv('Agency', it.agency);
     kv('Set-aside', it.setAside);
-    kv('Place', it.city + (it.state ? ', ' + it.state : ''));
+    kv('Place', placeOf(it));
     kv('Notice type', it.type);
     kv('Response deadline', di.t ? ptDateTime(di.t) : '', di.urgent ? 'urgent' : '');
+    grid.lastChild.classList.add('cb-kv-full');
     kv('Time left', di.text, di.urgent ? 'urgent' : '');
+    grid.lastChild.classList.add('cb-kv-full');
     box.appendChild(grid);
     var q = el('div', 'cb-qr');
     var svg = qrSvg(it.url);
@@ -271,21 +311,41 @@
     box.appendChild(el('div', 'cb-url', it.url));
   }
 
+  /* Show whole rows only, and move by whole rows when the selection leaves view. */
   function markSelected() {
     var rows = root.querySelectorAll('.cb-row'), i, r;
+    ['cbPrimary', 'cbSecondary'].forEach(function (id) {
+      var list = document.getElementById(id), first = list.querySelector('.cb-row');
+      if (!first) { list.style.flex = ''; list.style.height = ''; return; }
+      var sec = list.parentNode, title = sec.firstChild;
+      var titleH = title.offsetHeight + (parseFloat(window.getComputedStyle(title).marginBottom) || 0);
+      var available = sec.clientHeight - titleH;
+      var step = first.offsetHeight + (parseFloat(window.getComputedStyle(first).marginBottom) || 0);
+      var gap = step - first.offsetHeight;
+      if (available > 0 && step > 0) {
+        var n = Math.max(1, Math.floor((available + gap) / step));
+        list.style.flex = '0 0 auto';
+        list.style.height = (n * step - gap) + 'px';
+      }
+    });
     for (i = 0; i < rows.length; i++) {
       r = rows[i];
       r.classList.toggle('selected', r._idx === sel);
       if (r._idx === sel) {
-        var list = r.parentNode, top = r.offsetTop - list.offsetTop;
+        var list = r.parentNode, top = r.offsetParent === list ? r.offsetTop : r.offsetTop - list.offsetTop;
+        var step = r.offsetHeight + (parseFloat(window.getComputedStyle(r).marginBottom) || 0);
         if (top < list.scrollTop) list.scrollTop = top;
-        else if (top + r.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + r.offsetHeight - list.clientHeight;
+        else if (top + r.offsetHeight > list.scrollTop + list.clientHeight + 1) {
+          var count = Math.max(1, Math.floor((list.clientHeight + step - r.offsetHeight + 1) / step));
+          list.scrollTop = Math.max(0, top - (count - 1) * step);
+        }
       }
     }
   }
 
   function render() {
     build();
+    var previous = items[sel] || null;
     var d = data();
     var st = statusText();
     var s = document.getElementById('cbStatus');
@@ -306,7 +366,14 @@
           out.push(c);
         });
         out = dedupe(out);
-        out.sort(function (a, b) { return Date.parse(a.deadline) - Date.parse(b.deadline); });
+        out.sort(function (a, b) {
+          if (sec === 'primary') {
+            var ta = typeof a.regionTier === 'number' ? a.regionTier : 0;
+            var tb = typeof b.regionTier === 'number' ? b.regionTier : 0;
+            if (ta !== tb) return ta - tb;
+          }
+          return Date.parse(a.deadline) - Date.parse(b.deadline);
+        });
         return out;
       }
       p = keep(d.primary || [], 'primary');
@@ -314,16 +381,29 @@
       items = p.concat(q);
     }
     var pl = document.getElementById('cbPrimary'), sl = document.getElementById('cbSecondary');
+    var lists = pl.parentNode.parentNode;
+    lists.className = 'cb-lists';
     if (!d) {
       clear(pl); clear(sl);
-      document.getElementById('cbPrimaryTitle').textContent = 'Southern California janitorial';
+      pl.parentNode.classList.remove('is-empty');
+      sl.parentNode.classList.remove('is-empty');
+      pl.style.flex = ''; pl.style.height = ''; sl.style.flex = ''; sl.style.height = '';
+      document.getElementById('cbPrimaryTitle').textContent = 'Janitorial';
       document.getElementById('cbSecondaryTitle').textContent = 'AI and cybersecurity';
       pl.appendChild(el('div', 'cb-empty', st.text));
     } else {
-      renderList(pl, document.getElementById('cbPrimaryTitle'), p, 'Southern California janitorial', 0);
-      renderList(sl, document.getElementById('cbSecondaryTitle'), q, 'AI and cybersecurity, nationwide', p.length);
-      if (d.counts && typeof d.counts.janitorialNationwide === 'number') {
-        document.getElementById('cbPrimaryTitle').textContent += ' \u00b7 ' + d.counts.janitorialNationwide + ' open janitorial nationwide';
+      var counts = d.counts || {};
+      function total(name, source, shown) {
+        var published = typeof counts[name] === 'number' ? counts[name] : source.length;
+        return Math.max(shown.length, published - Math.max(0, source.length - shown.length));
+      }
+      renderList(pl, document.getElementById('cbPrimaryTitle'), p, 'Janitorial', 0, total('primaryTotal', d.primary || [], p));
+      renderList(sl, document.getElementById('cbSecondaryTitle'), q, 'AI and cybersecurity', p.length, total('secondaryTotal', d.secondary || [], q));
+      if ((!p.length && q.length) || (p.length && !q.length)) lists.className = 'cb-lists cb-one-empty';
+    }
+    if (previous) {
+      for (var pi = 0; pi < items.length; pi++) {
+        if (items[pi].id === previous.id && items[pi]._section === previous._section) { sel = pi; break; }
       }
     }
     if (sel >= items.length) sel = Math.max(0, items.length - 1);

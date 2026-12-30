@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.1.1).
+ * CREIGNIFICENT Command Deck helper service (v1.2.0).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -40,7 +40,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.1.1';
+  var VERSION = '1.2.0';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -404,9 +404,12 @@
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
     var url = str(x.url, 200);
     if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
-    return { id: str(x.id, 40), sol: str(x.sol, 60), posted: str(x.posted, 25), title: str(x.title, 180), agency: str(x.agency, 80), department: str(x.department, 80),
+    var item = { id: str(x.id, 40), sol: str(x.sol, 60), posted: str(x.posted, 25), title: str(x.title, 180), agency: str(x.agency, 80), department: str(x.department, 80),
              setAside: str(x.setAside, 120), city: str(x.city, 60), state: str(x.state, 4), deadline: str(x.deadline, 32),
              type: str(x.type, 40), naics: str(x.naics, 8), psc: str(x.psc, 6), url: url };
+    if (x.regionTier === 0 || x.regionTier === 1 || x.regionTier === 2) item.regionTier = x.regionTier;
+    if (typeof x.locationBadge === 'string' && x.locationBadge) item.locationBadge = str(x.locationBadge, 16);
+    return item;
   }
   function cleanList(a, max) {
     var out = [], i, c;
@@ -417,14 +420,17 @@
   function parseContracts(text) {
     var j = JSON.parse(text);
     if (!j || j.schema !== 1 || typeof j.generatedAt !== 'string' || isNaN(Date.parse(j.generatedAt))) throw new Error('bad-contracts');
-    var p = cleanList(j.primary, 40), s = cleanList(j.secondary, 12);
+    var p = cleanList(j.primary, 40), s = cleanList(j.secondary, 15);
     if (!j.primary || typeof j.primary.length !== 'number' || !j.secondary || typeof j.secondary.length !== 'number') throw new Error('bad-contracts');
     var counts = j.counts && typeof j.counts === 'object' ? j.counts : {};
+    var outCounts = { primary: p.length, secondaryShown: s.length,
+                      secondaryTotal: typeof counts.secondaryTotal === 'number' ? counts.secondaryTotal : s.length,
+                      janitorialNationwide: typeof counts.janitorialNationwide === 'number' ? counts.janitorialNationwide : null };
+    ['primaryTotal', 'janitorialSocal', 'janitorialCalifornia', 'janitorialNationwideSetAside'].forEach(function (k) {
+      if (typeof counts[k] === 'number' && isFinite(counts[k]) && counts[k] >= 0) outCounts[k] = counts[k];
+    });
     return { generatedAt: j.generatedAt, source: str(j.source, 100) || 'SAM.gov',
-             counts: { primary: p.length, secondaryShown: s.length,
-                       secondaryTotal: typeof counts.secondaryTotal === 'number' ? counts.secondaryTotal : s.length,
-                       janitorialNationwide: typeof counts.janitorialNationwide === 'number' ? counts.janitorialNationwide : null },
-             primary: p, secondary: s };
+             counts: outCounts, primary: p, secondary: s };
   }
 
   function refreshContracts(done) {
