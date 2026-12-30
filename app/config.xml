@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://creignificent.com/commanddeck" version="1.3.0" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://creignificent.com/commanddeck" version="1.4.0" viewmodes="maximized">
   <tizen:application id="Crgnfcnt01.CommandDeck" package="Crgnfcnt01" required_version="6.0"/>
   <content src="index.html"/>
   <feature name="http://tizen.org/feature/screen.size.all"/>
@@ -11,5 +11,5 @@
   <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
   <tizen:allow-navigation href="none"/>
-  <tizen:content-security-policy>default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' file: data: http://127.0.0.1:18103; connect-src http://127.0.0.1:18103 http://127.0.0.1:8001 ws://127.0.0.1:8001 http://192.168.1.189:8001 ws://192.168.1.189:8001; object-src 'none'; base-uri 'none'; form-action 'none'</tizen:content-security-policy>
+  <tizen:content-security-policy>default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' file: data: http://127.0.0.1:18103; connect-src 'self' http://127.0.0.1:18103 http://127.0.0.1:8001 ws://127.0.0.1:8001 http://192.168.1.189:8001 ws://192.168.1.189:8001; object-src 'none'; base-uri 'none'; form-action 'none'</tizen:content-security-policy>
 </widget>
