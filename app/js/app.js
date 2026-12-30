@@ -296,7 +296,7 @@
   }
 
   /* ---------- USB Music ---------- */
-  var AUDIO_EXT={mp3:1,m4a:1,aac:1,wav:1,flac:1};
+  var AUDIO_EXT={mp3:1,m4a:1,aac:1,wav:1,flac:1,ogg:1,oga:1};
   var usb=$('usb'),audio=$('audio');
   var tracks=[],trackIndex=-1,usbFocus=[],usbFocusIdx=0,usbOpen=false,scanToken=0;
 
@@ -416,11 +416,59 @@
     $('usbEmpty').firstChild.nodeValue=driveFound?'No music files found on your USB drive':'Plug in your USB drive';
     $('usbSub').textContent=driveFound?'The USB drive is connected, but it has no MP3, M4A, AAC, WAV or FLAC files.':'Music from your USB drive';
   }
+  /* Inside TizenBrew the page has no tizen.filesystem, so the helper service
+     reads the USB drive and streams the songs (v1.1.1). */
+  function findUsbTracksViaService(done){
+    if(!inTizenBrew()){done({state:'unavailable'});return;}
+    svcRequest('/usb/tracks',function(err,status,j){
+      if(err||status!==200||!j||!j.ok||!j.token){done({state:'unavailable'});return;}
+      var list=[],src=j.tracks||[];
+      for(var i=0;i<src.length;i++){
+        var s=src[i];
+        list.push({name:String(s.name||''),title:String(s.title||s.name||''),
+          uri:SVC+'/usb/stream?id='+encodeURIComponent(String(s.id))+'&t='+encodeURIComponent(String(j.token))});
+      }
+      done({state:j.drive?(list.length?'ok':'no-music'):'no-drive',drive:!!j.drive,tracks:list});
+    });
+  }
+  function showUsbState(state){
+    var empty=$('usbEmpty'),note=$('usbEmptyNote');
+    empty.hidden=false;$('usbPlayer').hidden=true;
+    var head,sub,small='Use the USB port on the back of the TV. Supported files: MP3, M4A, AAC, WAV, FLAC, OGG.';
+    if(state==='no-music'){
+      head='USB found but no music files';
+      sub='The USB drive is connected, but it has no MP3, M4A, AAC, WAV, FLAC or OGG files.';
+    }else if(state==='unavailable'){
+      head='Service unavailable';
+      sub='The Command Deck helper service is not answering, so the USB drive cannot be read.';
+      small='Close TizenBrew completely, open it again, then open Command Deck and try USB Music again.';
+    }else{
+      head='No USB drive found';
+      sub='Plug in your USB drive to the USB port on the back of the TV.';
+    }
+    empty.firstChild.nodeValue=head;
+    $('usbSub').textContent=sub;
+    if(note)note.textContent=small;
+  }
+  function showUsbResult(r){
+    tracks=r.tracks||[];trackIndex=-1;
+    if(r.state!=='ok'||!tracks.length){showUsbState(r.state==='ok'?'no-music':r.state);usbFocus=[];return;}
+    $('usbEmpty').hidden=true;$('usbPlayer').hidden=false;
+    $('usbSub').textContent=tracks.length+' track'+(tracks.length===1?'':'s')+' on your USB drive';
+    renderTracks();buildUsbFocus();updateNow();focusUsb(1);
+  }
   function openUsb(){
     usbOpen=true;usb.classList.add('open');
     $('usbEmpty').hidden=true;$('usbPlayer').hidden=true;
     $('usbSub').textContent='Looking for your USB drive…';
     var token=++scanToken;
+    if(!(T&&T.filesystem)){
+      findUsbTracksViaService(function(r){
+        if(token!==scanToken||!usbOpen)return;
+        showUsbResult(r);
+      });
+      return;
+    }
     findUsbTracks().then(function(r){
       if(token!==scanToken||!usbOpen)return;
       tracks=r.tracks;trackIndex=-1;

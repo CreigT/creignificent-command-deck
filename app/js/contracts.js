@@ -11,7 +11,7 @@
   'use strict';
 
   var root = null, hooks = null;
-  var state = { loaded: false, resp: null, err: '' };
+  var state = { loaded: false, resp: null, err: '', offline: false };
   var items = [], sel = 0, section = 'primary';
   var REFRESH_MS = 30 * 60 * 1000;
   var OLD_DATA_MS = 48 * 60 * 60 * 1000;
@@ -135,6 +135,12 @@
     return String(a.id || '') > String(b.id || '');
   }
 
+  function newerPosting(a, b) {
+    var pa = String(a.posted || ''), pb = String(b.posted || '');
+    if (pa !== pb) return pa > pb;
+    return String(a.id || '') > String(b.id || '');
+  }
+
   /* Defensive merge for data files published by an earlier filter. */
   function dedupe(list) {
     var parent = [], seen = Object.create(null), best = {}, out = [], i;
@@ -163,11 +169,29 @@
       var rootIndex = find(i);
       if (!Object.prototype.hasOwnProperty.call(best, rootIndex) || better(list[i], list[best[rootIndex]])) best[rootIndex] = i;
     }
-    for (i = 0; i < list.length; i++) if (best[find(i)] === i) out.push(list[i]);
+    /* The deadline comes from the newest posting in the group, so a newer
+       posting that shortened the deadline is not hidden by an older one. */
+    var newest = {};
+    for (i = 0; i < list.length; i++) {
+      var rt = find(i);
+      if (!Object.prototype.hasOwnProperty.call(newest, rt) || newerPosting(list[i], list[newest[rt]])) newest[rt] = i;
+    }
+    for (i = 0; i < list.length; i++) {
+      if (best[find(i)] !== i) continue;
+      var chosen = list[i], latest = list[newest[find(i)]];
+      if (latest !== chosen && latest.deadline && latest.deadline !== chosen.deadline && !isNaN(Date.parse(latest.deadline))) {
+        var copy = {}, k;
+        for (k in chosen) if (Object.prototype.hasOwnProperty.call(chosen, k)) copy[k] = chosen[k];
+        copy.deadline = latest.deadline;
+        chosen = copy;
+      }
+      out.push(chosen);
+    }
     return out;
   }
 
   function data() { return state.resp && state.resp.ok && state.resp.data ? state.resp.data : null; }
+  function lastGood() { return !!data(); }
 
   function statusText() {
     var r = state.resp, d = data();
@@ -180,7 +204,7 @@
     var gen = Date.parse(d.generatedAt);
     var old = Date.now() - gen > OLD_DATA_MS;
     var s = 'Updated ' + ptDateTime(gen) + ' from SAM.gov';
-    if (r.stale) return { text: s + ' \u00b7 offline, showing last download', cls: 'warn' };
+    if (r.stale || state.offline) return { text: s + ' \u00b7 offline, showing last download', cls: 'warn' };
     if (old) return { text: s + ' \u00b7 older than 2 days', cls: 'warn' };
     return { text: s, cls: 'ok' };
   }
@@ -311,8 +335,13 @@
     if (!hooks.inTizenBrew()) { state.loaded = true; state.resp = null; render(); return; }
     hooks.svcRequest('/contracts', function (err, status, j) {
       state.loaded = true;
-      if (!err && status === 200 && j) { state.resp = j; state.err = ''; }
-      else { state.resp = null; state.err = err || String(status); }
+      var good = !err && status === 200 && j && j.ok && j.data;
+      if (!err && status === 200 && j && (good || !lastGood())) {
+        state.resp = j; state.err = ''; state.offline = false;
+      } else if (lastGood()) {
+        /* Keep the last good list and say it is offline instead of clearing it. */
+        state.offline = true; state.err = err || String(status);
+      } else { state.resp = null; state.offline = false; state.err = err || String(status); }
       render();
     });
   }

@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.1.0).
+ * CREIGNIFICENT Command Deck helper service (v1.1.1).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -14,6 +14,8 @@
  *                                AI Hub uploads, and CISA advisories, fetched by
  *                                this service from public, keyless sources
  *   GET /contracts            -> Contract Board data (filtered SAM.gov opportunities)
+ *   GET /usb/tracks           -> music files on the USB drive (read-only)
+ *   GET /usb/stream?id=&t=    -> one of those files, with Range support
  *   GET /return               -> status of "return to the deck" (diagnostics)
  *
  * Lock-down:
@@ -38,7 +40,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -625,6 +627,302 @@
     if (!watchTimer) watchTimer = setInterval(watchTick, WATCH_MS);
   }
 
+  /* ======================= USB Music (v1.1.1) =======================
+   * Inside TizenBrew the module page has no tizen.filesystem, so it cannot see
+   * the USB drive. This service can use Node's "fs" (and tizen.filesystem, if
+   * TizenBrew's service has it), so the page asks:
+   *   GET /usb/tracks          -> { ok, drive, drives, tracks:[{id,name,title,ext,size,folder}], token, state }
+   *   GET /usb/stream?id=&t=   -> the audio file, with HTTP Range support
+   * Samsung TVs mount USB drives under /opt/media as USBDriveA1, USBDriveB1, ...
+   * Read-only: files are only opened for reading; nothing is written or deleted.
+   * Only files found by the scan can be streamed, by a numeric id kept on the
+   * server, and only if the real path is still inside a discovered USB root.
+   * The list needs the usual origin and header checks. The <audio> element
+   * cannot send headers, so the stream needs the random token handed out by
+   * the list instead. */
+  var fs = null, pathLib = null, cryptoLib = null;
+  try { fs = require('fs'); } catch (e) { fs = null; }
+  try { pathLib = require('path'); } catch (e) { pathLib = null; }
+  try { cryptoLib = require('crypto'); } catch (e) { cryptoLib = null; }
+
+  var USB_AUDIO = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
+                    flac: 'audio/flac', ogg: 'audio/ogg', oga: 'audio/ogg' };
+  var USB_MAX_DEPTH = 6;       /* folders below the drive root */
+  var USB_MAX_TRACKS = 500;
+  var USB_MAX_ENTRIES = 20000; /* files and folders looked at in one scan */
+  var USB_KNOWN_ROOTS = ['/opt/media', '/opt/storage/usb'];
+  var USB_MOUNTS_FILE = '/proc/mounts';
+  var USB_TEST_ROOTS = null;
+
+  (function () {
+    var tc = null;
+    try { tc = process.env.COMMAND_DECK_TEST_SOURCES ? JSON.parse(process.env.COMMAND_DECK_TEST_SOURCES) : null; } catch (e) { tc = null; }
+    if (!tc) return;
+    /* Test hook for the box only: fake drive folders and a fake mount table,
+       accepted only under /tmp or /workspace. */
+    function localPath(p) { return typeof p === 'string' && /^\/(tmp|workspace)\//.test(p) && p.indexOf('..') === -1; }
+    if (tc.usbRoots && typeof tc.usbRoots.length === 'number') {
+      USB_TEST_ROOTS = [];
+      for (var i = 0; i < tc.usbRoots.length; i++) if (localPath(tc.usbRoots[i])) USB_TEST_ROOTS.push(tc.usbRoots[i]);
+    }
+    if (localPath(tc.usbMounts)) USB_MOUNTS_FILE = tc.usbMounts;
+  })();
+
+  var usbToken = (function () {
+    try { if (cryptoLib) return cryptoLib.randomBytes(16).toString('hex'); } catch (e) {}
+    var s = '';
+    for (var i = 0; i < 32; i++) s += Math.floor(Math.random() * 16).toString(16);
+    return s + String(Date.now());
+  })();
+
+  var usbIndex = [];  /* id -> { path, root, type } from the last scan */
+  var usbRoots = [];  /* real paths of the drives found by the last scan */
+
+  function realPath(p) {
+    try { return fs.realpathSync(p); } catch (e) { return null; }
+  }
+  function isDir(p) {
+    try { return fs.statSync(p).isDirectory(); } catch (e) { return false; }
+  }
+  function inside(child, root) {
+    return child === root || child.indexOf(root + '/') === 0;
+  }
+  function addRoot(list, p) {
+    if (!p || !isDir(p)) return;
+    var rp = realPath(p);
+    if (!rp || rp === '/') return;
+    if (list.indexOf(rp) === -1) list.push(rp);
+  }
+  function unescapeMount(s) {
+    return String(s).replace(/\\([0-7][0-7][0-7])/g, function (m, o) { return String.fromCharCode(parseInt(o, 8)); });
+  }
+
+  /* Mounted USB drives from the kernel mount table. */
+  function rootsFromMounts(list) {
+    var text;
+    try { text = fs.readFileSync(USB_MOUNTS_FILE, 'utf8'); } catch (e) { return false; }
+    var lines = String(text).split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var f = lines[i].split(' ');
+      if (f.length < 2) continue;
+      var dev = f[0], mp = unescapeMount(f[1]);
+      var usbName = /(^|\/)USBDrive[A-Za-z]?[0-9]*$/.test(mp);
+      var usbDev = /^\/dev\/sd[a-z][0-9]*$/.test(dev) && /^\/(opt\/media|opt\/storage\/usb|media|mnt)\//.test(mp);
+      if (usbName || usbDev) addRoot(list, mp);
+    }
+    return true;
+  }
+
+  /* Drive folders that exist under the known roots, e.g. /opt/media/USBDriveA1. */
+  function rootsFromKnown(list) {
+    for (var i = 0; i < USB_KNOWN_ROOTS.length; i++) {
+      var names;
+      try { names = fs.readdirSync(USB_KNOWN_ROOTS[i]); } catch (e) { continue; }
+      for (var j = 0; j < names.length; j++) {
+        if (/^USBDrive[A-Za-z]?[0-9]*$/.test(names[j]) || /^sd[a-z][0-9]*$/.test(names[j])) addRoot(list, USB_KNOWN_ROOTS[i] + '/' + names[j]);
+      }
+    }
+  }
+
+  function hasTizenFs() {
+    try { return typeof tizen !== 'undefined' && !!tizen && !!tizen.filesystem && !!tizen.filesystem.listStorages; } catch (e) { return false; }
+  }
+
+  /* tizen.filesystem removable storages, mapped to real folders with toURI. */
+  function rootsFromTizen(list, done) {
+    if (!hasTizenFs()) return done('no-tizen-filesystem');
+    var finished = false;
+    var timer = setTimeout(function () { if (!finished) { finished = true; done('tizen-timeout'); } }, 3000);
+    function fin(note) { if (finished) return; finished = true; clearTimeout(timer); done(note); }
+    try {
+      tizen.filesystem.listStorages(function (storages) {
+        var drives = [], pending = 0, i;
+        for (i = 0; i < (storages || []).length; i++) {
+          var s = storages[i];
+          if (s && (s.type === 'EXTERNAL' || /^removable/.test(String(s.label))) && s.state === 'MOUNTED') drives.push(s);
+        }
+        if (!drives.length) return fin('tizen-no-drive');
+        pending = drives.length;
+        function one() { pending--; if (pending === 0) fin('tizen-ok'); }
+        drives.forEach(function (s) {
+          var labels = [String(s.label)];
+          if (String(s.label) === 'removable2') labels.push('removable2');
+          try {
+            tizen.filesystem.resolve(String(s.label), function (dir) {
+              try {
+                var uri = '';
+                try { uri = dir.toURI(); } catch (e) { uri = ''; }
+                if (/^file:\/\//.test(uri)) addRoot(list, decodeURIComponent(uri.replace(/^file:\/\//, '')));
+                /* Older TVs: "removable2" holds one folder per drive. */
+                if (String(s.label) === 'removable2') {
+                  try {
+                    dir.listFiles(function (files) {
+                      for (var k = 0; k < files.length; k++) {
+                        try { var u = files[k].toURI(); if (/^file:\/\//.test(u)) addRoot(list, decodeURIComponent(u.replace(/^file:\/\//, ''))); } catch (e) {}
+                      }
+                      one();
+                    }, function () { one(); });
+                    return;
+                  } catch (e) {}
+                }
+              } catch (e) {}
+              one();
+            }, function () { one(); }, 'r');
+          } catch (e) { one(); }
+        });
+      }, function () { fin('tizen-error'); });
+    } catch (e) { fin('tizen-error'); }
+  }
+
+  function extOf(n) { var i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i + 1).toLowerCase(); }
+  function titleOf(n) { return n.replace(/\.[^.]+$/, ''); }
+
+  function scanRoot(root, found, budget) {
+    var stack = [{ dir: root, depth: 0, rel: '' }];
+    while (stack.length) {
+      var cur = stack.pop();
+      var names;
+      try { names = fs.readdirSync(cur.dir); } catch (e) { continue; }
+      names.sort();
+      for (var i = 0; i < names.length; i++) {
+        if (budget.entries <= 0 || found.length >= USB_MAX_TRACKS) { budget.limited = true; return; }
+        budget.entries--;
+        var name = names[i];
+        if (!name || name.charAt(0) === '.') continue;
+        var full = cur.dir + '/' + name;
+        var st;
+        try { st = fs.lstatSync(full); } catch (e) { continue; }
+        if (st.isSymbolicLink && st.isSymbolicLink()) continue; /* never follow links */
+        if (st.isDirectory()) {
+          if (cur.depth + 1 <= USB_MAX_DEPTH) stack.push({ dir: full, depth: cur.depth + 1, rel: cur.rel ? cur.rel + '/' + name : name });
+          continue;
+        }
+        if (!st.isFile()) continue;
+        var ext = extOf(name);
+        if (!Object.prototype.hasOwnProperty.call(USB_AUDIO, ext)) continue;
+        var rp = realPath(full);
+        if (!rp || !inside(rp, root)) continue;
+        found.push({ path: rp, root: root, name: name, title: titleOf(name), ext: ext, size: st.size,
+                     folder: cur.rel, sort: (cur.rel ? cur.rel + '/' : '') + name });
+      }
+    }
+  }
+
+  function discoverUsb(done) {
+    var list = [], notes = [];
+    if (!fs) return done([], ['no-fs']);
+    if (USB_TEST_ROOTS) {
+      for (var i = 0; i < USB_TEST_ROOTS.length; i++) addRoot(list, USB_TEST_ROOTS[i]);
+      notes.push('test-roots');
+      return done(list, notes);
+    }
+    var mountsRead = rootsFromMounts(list);
+    notes.push(mountsRead ? 'mounts:' + list.length : 'mounts:unreadable');
+    var before = list.length;
+    /* Leftover empty USBDrive folders can stay behind after a drive is pulled
+       out, so folder names alone are used only when the mount table cannot be read. */
+    if (!mountsRead) rootsFromKnown(list);
+    notes.push(mountsRead ? 'folders:skipped' : 'folders:' + (list.length - before));
+    rootsFromTizen(list, function (note) {
+      notes.push(note);
+      done(list, notes);
+    });
+  }
+
+  function usbTracks(done) {
+    discoverUsb(function (roots, notes) {
+      var found = [], budget = { entries: USB_MAX_ENTRIES, limited: false };
+      for (var i = 0; i < roots.length && found.length < USB_MAX_TRACKS; i++) scanRoot(roots[i], found, budget);
+      found.sort(function (a, b) {
+        var x = a.sort.toLowerCase(), y = b.sort.toLowerCase();
+        return x < y ? -1 : (x > y ? 1 : 0);
+      });
+      usbRoots = roots;
+      usbIndex = found;
+      var tracks = [];
+      for (var k = 0; k < found.length; k++) {
+        tracks.push({ id: String(k), name: found[k].name, title: found[k].title, ext: found[k].ext,
+                      size: found[k].size, folder: found[k].folder });
+      }
+      var state = !roots.length ? 'no-drive' : (tracks.length ? 'ok' : 'no-music');
+      done({ ok: true, service: VERSION, drive: roots.length > 0, drives: roots.length, state: state,
+             tracks: tracks, limited: budget.limited, token: usbToken, fs: !!fs, tizenFs: hasTizenFs(), notes: notes });
+    });
+  }
+
+  function tokenOk(t) {
+    t = String(t || '');
+    if (t.length !== usbToken.length) return false;
+    var diff = 0;
+    for (var i = 0; i < t.length; i++) diff |= t.charCodeAt(i) ^ usbToken.charCodeAt(i);
+    return diff === 0;
+  }
+
+  function streamHeaders(req, extra) {
+    var h = { 'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' };
+    var origin = req.headers.origin;
+    if (origin && ORIGINS.indexOf(origin) !== -1) h['Access-Control-Allow-Origin'] = origin;
+    for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) h[k] = extra[k];
+    return h;
+  }
+  function streamError(req, res, code, error, extra) {
+    var h = streamHeaders(req, { 'Content-Type': 'application/json; charset=utf-8' });
+    for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) h[k] = extra[k];
+    res.writeHead(code, h);
+    res.end(JSON.stringify({ ok: false, error: error }));
+  }
+
+  function usbStream(req, res, q) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return streamError(req, res, 405, 'method-not-allowed');
+    var origin = req.headers.origin;
+    if (origin && ORIGINS.indexOf(origin) === -1) return streamError(req, res, 403, 'origin-not-allowed');
+    if (!tokenOk(q.query.t)) return streamError(req, res, 403, 'bad-token');
+    var id = String(q.query.id === undefined ? '' : q.query.id);
+    if (!/^[0-9]{1,4}$/.test(id)) return streamError(req, res, 400, 'bad-id');
+    var entry = usbIndex[Number(id)];
+    if (!entry || !fs) return streamError(req, res, 404, 'no-such-track');
+
+    /* Re-check at play time: the real file must still be inside a USB root
+       found by the last scan, and the drive must still be there. */
+    var rp = realPath(entry.path);
+    var rootNow = realPath(entry.root);
+    if (!rp || !rootNow || rootNow !== entry.root || !inside(rp, rootNow) || rp === rootNow) return streamError(req, res, 404, 'track-unavailable');
+    var st;
+    try { st = fs.statSync(rp); } catch (e) { return streamError(req, res, 404, 'track-unavailable'); }
+    if (!st.isFile()) return streamError(req, res, 404, 'track-unavailable');
+    var size = st.size;
+    var type = USB_AUDIO[entry.ext] || 'application/octet-stream';
+
+    var start = 0, end = size - 1, partial = false;
+    var range = req.headers.range;
+    if (range) {
+      var m = /^bytes=(\d*)-(\d*)$/.exec(String(range).replace(/^\s+|\s+$/g, ''));
+      if (m && (m[1] !== '' || m[2] !== '')) {
+        if (m[1] === '') {
+          var suffix = parseInt(m[2], 10);
+          if (suffix === 0 || size === 0) return streamError(req, res, 416, 'range-not-satisfiable', { 'Content-Range': 'bytes */' + size });
+          start = Math.max(0, size - suffix);
+          end = size - 1;
+        } else {
+          start = parseInt(m[1], 10);
+          end = m[2] === '' ? size - 1 : Math.min(parseInt(m[2], 10), size - 1);
+        }
+        if (start >= size || start > end) return streamError(req, res, 416, 'range-not-satisfiable', { 'Content-Range': 'bytes */' + size });
+        partial = true;
+      }
+    }
+    var length = size === 0 ? 0 : end - start + 1;
+    var headers = streamHeaders(req, { 'Content-Type': type, 'Content-Length': String(length) });
+    if (partial) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
+    res.writeHead(partial ? 206 : 200, headers);
+    if (req.method === 'HEAD' || length === 0) return res.end();
+    var stream;
+    try { stream = fs.createReadStream(rp, { start: start, end: end }); } catch (e) { try { res.end(); } catch (e2) {} return; }
+    stream.on('error', function () { try { res.end(); } catch (e) {} });
+    res.on('close', function () { try { stream.destroy ? stream.destroy() : stream.close && stream.close(); } catch (e) {} });
+    stream.pipe(res);
+  }
+
   /* ---------- HTTP ---------- */
   var busy = false;
   var server = http.createServer(function (req, res) {
@@ -635,6 +933,7 @@
     var q = urlLib.parse(req.url, true);
     var origin = req.headers.origin;
 
+    if (q.pathname === '/usb/stream') return usbStream(req, res, q);
     if (req.method === 'OPTIONS') return send(req, res, 204, {});
     if (!origin || ORIGINS.indexOf(origin) === -1) return send(req, res, 403, { ok: false, error: 'origin-not-allowed' });
     if (req.headers[HEADER] !== '1') return send(req, res, 403, { ok: false, error: 'missing-header' });
@@ -659,6 +958,9 @@
     }
     if (q.pathname === '/contracts') {
       return getContracts(function (body) { send(req, res, 200, body); });
+    }
+    if (q.pathname === '/usb/tracks') {
+      return usbTracks(function (body) { send(req, res, 200, body); });
     }
     if (q.pathname === '/return') {
       returnStatus.supported = hasTizen();
