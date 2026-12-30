@@ -79,6 +79,20 @@ To run the filter on a computer: `python3 scripts/contract_board_filter.py --dow
 
 The workflow starts its daily schedule only after it is on `main`, and it can publish only if workflow permissions allow writing: **Settings > Actions > General > Workflow permissions > Read and write permissions**. Until `contracts.json` exists on the `data` branch, the Contract Board says `Contract data not published yet`.
 
+## USB Music through the helper service (v1.1.1)
+
+Inside TizenBrew the module page has no `tizen.filesystem`, so USB Music could not see a USB drive and kept asking to plug one in. In v1.1.1, when `tizen.filesystem` is missing, the page asks the helper service (`GET /usb/tracks` on `127.0.0.1:18103`, with the same origin and header checks as the other routes).
+
+The service looks for mounted USB drives in three ways: the kernel mount table (`/proc/mounts`, drives mounted as `/opt/media/USBDriveA1` and similar), folders named `USBDrive...` under `/opt/media` or `/opt/storage/usb` (only if the mount table cannot be read), and `tizen.filesystem.listStorages` if the service has it. It lists `.mp3`, `.m4a`, `.aac`, `.wav`, `.flac` and `.ogg` files up to 6 folder levels deep and 500 tracks, skips hidden files and symbolic links, and never writes to or deletes anything on the drive.
+
+The page plays a track from `GET /usb/stream?id=...&t=...`. The id is a number from the last list, kept on the server, so the page never sends a file path. Before sending, the service checks that the real file is still inside a USB drive found by that scan. The `<audio>` element cannot send custom headers, so the stream requires the random token that the list response gave the page. The stream supports HTTP Range requests, which the player uses for seeking. The page's `media-src` now also allows `http://127.0.0.1:18103`.
+
+USB Music says `No USB drive found`, `USB found but no music files`, or `Service unavailable`, depending on what it finds. When the page does have `tizen.filesystem` (the installed .wgt or the desktop mock), it works as before.
+
+Whether TizenBrew's service is allowed to read `/opt/media` on the TV is not yet confirmed.
+
+Contract Board fixes in v1.1.1: if the helper stops answering after a good load, the last list stays on screen with `offline, showing last download` instead of being cleared. When repeat postings of one opportunity are merged, the deadline now comes from the newest posting, so a newer posting that shortened the deadline is not hidden by an older posting with a later deadline.
+
 ## Files
 
 | Path | What it is |
@@ -109,7 +123,7 @@ The workflow starts its daily schedule only after it is on `main`, and it can pu
 - Remote control: arrows move between tiles, OK opens the focused tile.
 - Entertainment tiles (Netflix, YouTube, Spectrum TV, HBO Max, Disney+, Paramount+, Spotify) call `tizen.application.launch` with each candidate ID in `js/apps.js` in turn. If none opens, a toast says: "<App> could not be opened. Make sure it is installed from the Samsung App Store, or open it from the TV Home screen." The app does not crash.
 - PlayStation and Mac Mini / Elgato tiles show: "Press SOURCE on your remote, then choose HDMI". The app never calls any source, HDMI, or picture API.
-- USB Music uses `tizen.filesystem` to look only at mounted removable storages (`removable_*`), scans up to 4 folder levels, and lists .mp3, .m4a, .aac, .wav and .flac files. The player shows the track title, play/pause, previous, next, a progress bar and the track list, all usable with the arrows and OK, plus the remote's media keys. With no USB drive it shows "Plug in your USB drive". With a drive that has no music it says so.
+- USB Music uses `tizen.filesystem` when the page has it, otherwise the helper service (v1.1.1), to look only at mounted removable storages (`removable_*`), scans up to 4 folder levels, and lists .mp3, .m4a, .aac, .wav and .flac files. The player shows the track title, play/pause, previous, next, a progress bar and the track list, all usable with the arrows and OK, plus the remote's media keys. With no USB drive it shows "Plug in your USB drive". With a drive that has no music it says so.
 - Settings tile shows a note to use the remote's Settings button. It changes nothing.
 - Since v1.0.4 the weather and the bottom cards show live data where a public, keyless source exists. Cards that need a private login say NOT CONNECTED. See "Live data and Back to the deck (v1.0.4)" below. No secrets, no API keys.
 - Back: closes the USB player or a dialog; dismisses a toast if one is showing; otherwise moves focus to Netflix; on Netflix it asks "Exit Command Deck?" (Stay / Exit).

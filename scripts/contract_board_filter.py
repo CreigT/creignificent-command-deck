@@ -284,12 +284,22 @@ def dedupe(items):
         return (NOTICE_PRIORITY.get((it.get('type') or '').strip().lower(), 0),
                 it.get('posted') or '', it.get('id') or '')
 
-    best = {}
+    best, newest = {}, {}
     for i, it in enumerate(items):
         root = find(i)
         if root not in best or rank(it) > rank(best[root]):
             best[root] = it
-    out = list(best.values())
+        if root not in newest or (it.get('posted') or '', it.get('id') or '') > \
+                (newest[root].get('posted') or '', newest[root].get('id') or ''):
+            newest[root] = it
+    # The deadline comes from the newest posting in the group, so a newer
+    # posting that shortened the deadline is not hidden by an older one.
+    out = []
+    for root, chosen in best.items():
+        latest = newest[root]
+        if latest is not chosen and latest.get('deadline') and latest.get('deadline') != chosen.get('deadline'):
+            chosen = dict(chosen, deadline=latest['deadline'])
+        out.append(chosen)
     out.sort(key=lambda x: (x['deadline'], x['title']))
     return out
 
