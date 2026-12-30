@@ -2,25 +2,134 @@
  "schema": 1,
  "source": "SAM.gov Contract Opportunities daily CSV extract",
  "sourceUrl": "https://sam.gov/api/prod/fileextractservices/v1/api/download/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv",
- "generatedAt": "2026-12-30T03:47:06Z",
- "csvDownloadedAt": "2026-12-30T03:47:06Z",
+ "generatedAt": "2026-12-30T04:12:24Z",
+ "csvDownloadedAt": "2026-12-30T04:12:24Z",
  "filters": {
   "primary": "Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210/561730 with a cleaning word), active, response deadline in the future: Southern California, rest of California, then nationwide small-business-type set-asides",
   "secondary": "AI, cybersecurity and related IT (IT and research NAICS or IT PSC, with a matching title keyword), nationwide, active, response deadline in the future"
  },
  "counts": {
   "rowsInExtract": 72397,
-  "openWithFutureDeadline": 12425,
+  "openWithFutureDeadline": 12421,
   "janitorialNationwide": 77,
-  "primary": 23,
-  "primaryTotal": 23,
+  "primary": 28,
+  "primaryTotal": 28,
   "janitorialSocal": 0,
   "janitorialCalifornia": 1,
   "janitorialNationwideSetAside": 22,
-  "secondaryShown": 15,
-  "secondaryTotal": 20
+  "secondaryShown": 22,
+  "secondaryTotal": 27,
+  "primaryFederal": 23,
+  "primaryStateLocal": 5,
+  "secondaryFederal": 15,
+  "secondaryStateLocal": 7
  },
  "primary": [
+  {
+   "id": "sbcounty-EDA127-OHS02-6557",
+   "sol": "EDA127-OHS02-6557",
+   "title": "Janitorial Services for Interim Housing Sites serving individuals experiencing or at risk of homelessness.",
+   "agency": "San Bernardino County - Economic Development Agency",
+   "department": "San Bernardino County - Economic Development Agency",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "San Bernardino",
+   "state": "CA",
+   "deadline": "2027-01-13T16:00:00-08:00",
+   "type": "RP - Request For Proposal",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://epro.sbcounty.gov/bso/external/bidDetail.sda?docId=EDA127-OHS02-6557&external=true&parentUrl=close",
+   "level": "local",
+   "source": "SB County ePro",
+   "regionTier": 0,
+   "locationBadge": "SoCal"
+  },
+  {
+   "id": "sbcounty-PSSD26-ADMIN-6268",
+   "sol": "PSSD26-ADMIN-6268",
+   "title": "Custodial Services",
+   "agency": "San Bernardino County - Preschool Services",
+   "department": "San Bernardino County - Preschool Services",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "San Bernardino",
+   "state": "CA",
+   "deadline": "2027-01-25T16:00:00-08:00",
+   "type": "RP - Request for Proposal",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://epro.sbcounty.gov/bso/external/bidDetail.sda?docId=PSSD26-ADMIN-6268&external=true&parentUrl=close",
+   "level": "local",
+   "source": "SB County ePro",
+   "regionTier": 0,
+   "locationBadge": "SoCal"
+  },
+  {
+   "id": "caleprocure-2660-08A4074",
+   "sol": "08A4074",
+   "title": "Janitorial Services in San Bernardino County",
+   "agency": "Department of Transportation",
+   "department": "Department of Transportation",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-12T14:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/2660/08A4074",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 0,
+   "locationBadge": "SoCal"
+  },
+  {
+   "id": "caleprocure-2720-0000041124",
+   "sol": "0000041124",
+   "title": "IFB# 26C464005 CHP Chowchilla River Commercial Vehicle Enforcement Facility (CVEF) Janitorial Services",
+   "agency": "Dept of the CA Highway Patrol",
+   "department": "Dept of the CA Highway Patrol",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-05T11:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/2720/0000041124",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
+  {
+   "id": "caleprocure-2720-0000041048",
+   "sol": "0000041048",
+   "title": "IFB #26C347002 - CHP NIMITZ CVEF AND PS - Janitorial Services",
+   "agency": "Dept of the CA Highway Patrol",
+   "department": "Dept of the CA Highway Patrol",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-12T10:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/2720/0000041048",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
   {
    "id": "501964a8e4b54cdd824a118efdc4a20e",
    "sol": "140LL027Q0039",
@@ -38,7 +147,9 @@
    "posted": "2026-12-23 23:44:46",
    "url": "https://sam.gov/workspace/contract/opp/501964a8e4b54cdd824a118efdc4a20e/view",
    "regionTier": 1,
-   "locationBadge": "California"
+   "locationBadge": "California",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "d73e1c98448f4b8b83f0f732a049f37b",
@@ -57,7 +168,9 @@
    "posted": "2026-12-28 11:32:22",
    "url": "https://sam.gov/workspace/contract/opp/d73e1c98448f4b8b83f0f732a049f37b/view",
    "regionTier": 2,
-   "locationBadge": "MA"
+   "locationBadge": "MA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "d2be1ac378d64cc8b2d3830d04e155c3",
@@ -76,7 +189,9 @@
    "posted": "2026-12-18 15:54:02",
    "url": "https://sam.gov/workspace/contract/opp/d2be1ac378d64cc8b2d3830d04e155c3/view",
    "regionTier": 2,
-   "locationBadge": "IN"
+   "locationBadge": "IN",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "1340351880a843a9bde7f1fba3ef3898",
@@ -95,7 +210,9 @@
    "posted": "2026-12-02 13:34:07",
    "url": "https://sam.gov/workspace/contract/opp/1340351880a843a9bde7f1fba3ef3898/view",
    "regionTier": 2,
-   "locationBadge": "MO"
+   "locationBadge": "MO",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "d606cec301da46a6b46ac1b749127813",
@@ -114,7 +231,9 @@
    "posted": "2026-12-18 15:27:01",
    "url": "https://sam.gov/workspace/contract/opp/d606cec301da46a6b46ac1b749127813/view",
    "regionTier": 2,
-   "locationBadge": "NC"
+   "locationBadge": "NC",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "f919a4e786f2491297fb583c25b00f7d",
@@ -133,7 +252,9 @@
    "posted": "2026-12-10 10:37:47",
    "url": "https://sam.gov/workspace/contract/opp/f919a4e786f2491297fb583c25b00f7d/view",
    "regionTier": 2,
-   "locationBadge": "VT"
+   "locationBadge": "VT",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "4b7bdd86b6cd45d4931d52195a663d2f",
@@ -152,7 +273,9 @@
    "posted": "2026-12-21 14:46:41",
    "url": "https://sam.gov/workspace/contract/opp/4b7bdd86b6cd45d4931d52195a663d2f/view",
    "regionTier": 2,
-   "locationBadge": "OH"
+   "locationBadge": "OH",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "8300964cfacb44a4ad3e2ef3f7227148",
@@ -171,7 +294,9 @@
    "posted": "2026-12-23 12:09:34",
    "url": "https://sam.gov/workspace/contract/opp/8300964cfacb44a4ad3e2ef3f7227148/view",
    "regionTier": 2,
-   "locationBadge": "IA"
+   "locationBadge": "IA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "caf896649a2e46f6819596af21a16ab0",
@@ -190,7 +315,9 @@
    "posted": "2026-12-22 10:09:27",
    "url": "https://sam.gov/workspace/contract/opp/caf896649a2e46f6819596af21a16ab0/view",
    "regionTier": 2,
-   "locationBadge": "NH"
+   "locationBadge": "NH",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "d6131b0f91954e0a848a038c9cc05b64",
@@ -209,7 +336,9 @@
    "posted": "2026-12-17 10:03:11",
    "url": "https://sam.gov/workspace/contract/opp/d6131b0f91954e0a848a038c9cc05b64/view",
    "regionTier": 2,
-   "locationBadge": "US"
+   "locationBadge": "US",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "14bc001531d1411682f11cf140385031",
@@ -228,7 +357,9 @@
    "posted": "2026-12-15 10:56:18",
    "url": "https://sam.gov/workspace/contract/opp/14bc001531d1411682f11cf140385031/view",
    "regionTier": 2,
-   "locationBadge": "ID"
+   "locationBadge": "ID",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "434cf66416bd401bb7c1f62e1dcdb3c3",
@@ -247,7 +378,9 @@
    "posted": "2026-12-22 13:28:27",
    "url": "https://sam.gov/workspace/contract/opp/434cf66416bd401bb7c1f62e1dcdb3c3/view",
    "regionTier": 2,
-   "locationBadge": "CO"
+   "locationBadge": "CO",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "65f97592ab194e61b954438b03a473bf",
@@ -266,7 +399,9 @@
    "posted": "2026-12-23 23:54:55",
    "url": "https://sam.gov/workspace/contract/opp/65f97592ab194e61b954438b03a473bf/view",
    "regionTier": 2,
-   "locationBadge": "US"
+   "locationBadge": "US",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "0cb1fed511154aad805f1aeda31be655",
@@ -285,7 +420,9 @@
    "posted": "2026-12-11 11:43:31",
    "url": "https://sam.gov/workspace/contract/opp/0cb1fed511154aad805f1aeda31be655/view",
    "regionTier": 2,
-   "locationBadge": "CO"
+   "locationBadge": "CO",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "841662ffb34b44b1b61fb098f7cc1202",
@@ -304,7 +441,9 @@
    "posted": "2026-12-11 10:47:21",
    "url": "https://sam.gov/workspace/contract/opp/841662ffb34b44b1b61fb098f7cc1202/view",
    "regionTier": 2,
-   "locationBadge": "ND"
+   "locationBadge": "ND",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "b42db8529c244f1887cb1ae6d9a6f382",
@@ -323,7 +462,9 @@
    "posted": "2026-12-14 15:16:39",
    "url": "https://sam.gov/workspace/contract/opp/b42db8529c244f1887cb1ae6d9a6f382/view",
    "regionTier": 2,
-   "locationBadge": "US"
+   "locationBadge": "US",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "85e2b0b263104671ae3af59f0c8a8bc0",
@@ -342,7 +483,9 @@
    "posted": "2026-12-16 13:07:56",
    "url": "https://sam.gov/workspace/contract/opp/85e2b0b263104671ae3af59f0c8a8bc0/view",
    "regionTier": 2,
-   "locationBadge": "SC"
+   "locationBadge": "SC",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "869b10e5a857434f83282ef8bbb85d8b",
@@ -361,7 +504,9 @@
    "posted": "2026-12-18 12:08:09",
    "url": "https://sam.gov/workspace/contract/opp/869b10e5a857434f83282ef8bbb85d8b/view",
    "regionTier": 2,
-   "locationBadge": "GA"
+   "locationBadge": "GA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "0a1cb53ccf8c4824bfad77625fce81f2",
@@ -380,7 +525,9 @@
    "posted": "2026-12-21 10:15:24",
    "url": "https://sam.gov/workspace/contract/opp/0a1cb53ccf8c4824bfad77625fce81f2/view",
    "regionTier": 2,
-   "locationBadge": "SD"
+   "locationBadge": "SD",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "bcfb613ead8249d497d3286b98182688",
@@ -399,7 +546,9 @@
    "posted": "2026-12-28 17:22:51",
    "url": "https://sam.gov/workspace/contract/opp/bcfb613ead8249d497d3286b98182688/view",
    "regionTier": 2,
-   "locationBadge": "IL"
+   "locationBadge": "IL",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "d2c205e07dad4d59a26c0f781314dcce",
@@ -418,7 +567,9 @@
    "posted": "2026-12-28 10:54:25",
    "url": "https://sam.gov/workspace/contract/opp/d2c205e07dad4d59a26c0f781314dcce/view",
    "regionTier": 2,
-   "locationBadge": "MO"
+   "locationBadge": "MO",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "01236ae49fa24e1091767a1523c5363b",
@@ -437,7 +588,9 @@
    "posted": "2026-12-23 09:44:25",
    "url": "https://sam.gov/workspace/contract/opp/01236ae49fa24e1091767a1523c5363b/view",
    "regionTier": 2,
-   "locationBadge": "MO"
+   "locationBadge": "MO",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "2f081c3c61d24858a61fb5e465ff889e",
@@ -456,10 +609,159 @@
    "posted": "2026-12-15 10:15:30",
    "url": "https://sam.gov/workspace/contract/opp/2f081c3c61d24858a61fb5e465ff889e/view",
    "regionTier": 2,
-   "locationBadge": "MO"
+   "locationBadge": "MO",
+   "level": "federal",
+   "source": "SAM.gov"
   }
  ],
  "secondary": [
+  {
+   "id": "caleprocure-0511-0000041060",
+   "sol": "0000041060",
+   "title": "Data Mastering for the Cradle-to-Career Data System",
+   "agency": "Sec., Gov't Operations Agency",
+   "department": "Sec., Gov't Operations Agency",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-04T17:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/0511/0000041060",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
+  {
+   "id": "caleprocure-4265-0000037662",
+   "sol": "0000037662",
+   "title": "CDPH SaPHIRE M&O - IT Services",
+   "agency": "Department of Public Health",
+   "department": "Department of Public Health",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-06T01:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/4265/0000037662",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
+  {
+   "id": "caleprocure-7920-0000041187",
+   "sol": "0000041187",
+   "title": "RFO Cloud and AI Developer",
+   "agency": "State Teachers' Retirement Sys",
+   "department": "State Teachers' Retirement Sys",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-08T14:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/7920/0000041187",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
+  {
+   "id": "caleprocure-0820-0000041010",
+   "sol": "0000041010",
+   "title": "RFI 26-209: Firearms Information Technology Systems Modernization (FITSM) - Solutions Integrator",
+   "agency": "Department of Justice",
+   "department": "Department of Justice",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-08T16:00:00-08:00",
+   "type": "RFI",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/0820/0000041010",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
+  {
+   "id": "caleprocure-8940-0000041250",
+   "sol": "0000041250",
+   "title": "Energy Management System Software Repair - Camp Roberts",
+   "agency": "California Military Department",
+   "department": "California Military Department",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-13T14:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/8940/0000041250",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
+  {
+   "id": "caleprocure-5225-0000041266",
+   "sol": "0000041266",
+   "title": "CDCR PR 10862637-1 BLUE PRISM DIGITAL WORKFORCE",
+   "agency": "Dept of Corrections & Rehab",
+   "department": "Dept of Corrections & Rehab",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-01-15T14:00:00-08:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/5225/0000041266",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
+  {
+   "id": "caleprocure-0515-0000039767",
+   "sol": "0000039767",
+   "title": "Homeless Data Integration System - Maintenance and Operations (HDIS - M&O)",
+   "agency": "Bus & Consumer Services Agency",
+   "department": "Bus & Consumer Services Agency",
+   "office": "",
+   "setAside": "Not listed",
+   "city": "Not listed",
+   "state": "CA",
+   "deadline": "2027-06-04T17:00:00-07:00",
+   "type": "Event",
+   "naics": "",
+   "psc": "",
+   "posted": "",
+   "url": "https://caleprocure.ca.gov/event/0515/0000039767",
+   "level": "state",
+   "source": "Cal eProcure",
+   "regionTier": 1,
+   "locationBadge": "California"
+  },
   {
    "id": "e6645cde6f07422b95407e02a603528a",
    "sol": "36C25727Q0180",
@@ -476,7 +778,9 @@
    "psc": "DA10",
    "posted": "2026-12-22 14:36:39",
    "url": "https://sam.gov/workspace/contract/opp/e6645cde6f07422b95407e02a603528a/view",
-   "locationBadge": "TX"
+   "locationBadge": "TX",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "3f4d9161bf574e40a256726d227bce3e",
@@ -494,7 +798,9 @@
    "psc": "DB02",
    "posted": "2026-12-28 09:59:44",
    "url": "https://sam.gov/workspace/contract/opp/3f4d9161bf574e40a256726d227bce3e/view",
-   "locationBadge": "US"
+   "locationBadge": "US",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "1d87ad41f335455c944ffa66d05a3083",
@@ -512,7 +818,9 @@
    "psc": "R499",
    "posted": "2026-12-15 09:31:43",
    "url": "https://sam.gov/workspace/contract/opp/1d87ad41f335455c944ffa66d05a3083/view",
-   "locationBadge": "GA"
+   "locationBadge": "GA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "d8b331030e6a459daf51e2538a673b62",
@@ -530,7 +838,9 @@
    "psc": "",
    "posted": "2026-12-16 13:25:44",
    "url": "https://sam.gov/workspace/contract/opp/d8b331030e6a459daf51e2538a673b62/view",
-   "locationBadge": "GA"
+   "locationBadge": "GA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "2308ec320f7f45b68f1dd6fe084f1c7e",
@@ -548,7 +858,9 @@
    "psc": "R499",
    "posted": "2026-12-18 11:53:30",
    "url": "https://sam.gov/workspace/contract/opp/2308ec320f7f45b68f1dd6fe084f1c7e/view",
-   "locationBadge": "WA"
+   "locationBadge": "WA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "3a28698ef5e94a7b93637268ee0ea2aa",
@@ -566,7 +878,9 @@
    "psc": "DF01",
    "posted": "2026-12-17 15:15:38",
    "url": "https://sam.gov/workspace/contract/opp/3a28698ef5e94a7b93637268ee0ea2aa/view",
-   "locationBadge": "VA"
+   "locationBadge": "VA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "63af4a0c90a342acbfcdce35021bad51",
@@ -584,7 +898,9 @@
    "psc": "AJ12",
    "posted": "2026-12-17 14:57:36",
    "url": "https://sam.gov/workspace/contract/opp/63af4a0c90a342acbfcdce35021bad51/view",
-   "locationBadge": "VA"
+   "locationBadge": "VA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "558ddfdb4d544e9e9c7c87d01f125b9f",
@@ -602,7 +918,9 @@
    "psc": "AJ11",
    "posted": "2026-12-01 08:14:19",
    "url": "https://sam.gov/workspace/contract/opp/558ddfdb4d544e9e9c7c87d01f125b9f/view",
-   "locationBadge": "VA"
+   "locationBadge": "VA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "32177dcb9e794c27b9f79150b3aac634",
@@ -620,7 +938,9 @@
    "psc": "DG10",
    "posted": "2026-12-21 13:50:21",
    "url": "https://sam.gov/workspace/contract/opp/32177dcb9e794c27b9f79150b3aac634/view",
-   "locationBadge": "NJ"
+   "locationBadge": "NJ",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "a8851f37c5144d388eded5b8541457e5",
@@ -638,7 +958,9 @@
    "psc": "DA01",
    "posted": "2026-12-28 20:08:04",
    "url": "https://sam.gov/workspace/contract/opp/a8851f37c5144d388eded5b8541457e5/view",
-   "locationBadge": "CO"
+   "locationBadge": "CO",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "d183f832171c4db697ad52ee6f2ade25",
@@ -656,7 +978,9 @@
    "psc": "R499",
    "posted": "2026-12-08 10:14:29",
    "url": "https://sam.gov/workspace/contract/opp/d183f832171c4db697ad52ee6f2ade25/view",
-   "locationBadge": "NC"
+   "locationBadge": "NC",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "2332476b27e9409d80dc172a12e33929",
@@ -674,7 +998,9 @@
    "psc": "R425",
    "posted": "2026-12-09 14:37:26",
    "url": "https://sam.gov/workspace/contract/opp/2332476b27e9409d80dc172a12e33929/view",
-   "locationBadge": "US"
+   "locationBadge": "US",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "5cd0af66c6ee49ff9b8f67d2701d2656",
@@ -692,7 +1018,9 @@
    "psc": "DF01",
    "posted": "2026-12-22 10:29:58",
    "url": "https://sam.gov/workspace/contract/opp/5cd0af66c6ee49ff9b8f67d2701d2656/view",
-   "locationBadge": "VA"
+   "locationBadge": "VA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "5c39fc5b7e344655b183483f474ad9b8",
@@ -710,7 +1038,9 @@
    "psc": "DF01",
    "posted": "2026-12-23 15:23:51",
    "url": "https://sam.gov/workspace/contract/opp/5c39fc5b7e344655b183483f474ad9b8/view",
-   "locationBadge": "VA"
+   "locationBadge": "VA",
+   "level": "federal",
+   "source": "SAM.gov"
   },
   {
    "id": "7d8ed0b43bb04402ac9f678c3b6174f7",
@@ -728,7 +1058,61 @@
    "psc": "DG11",
    "posted": "2026-12-22 12:08:01",
    "url": "https://sam.gov/workspace/contract/opp/7d8ed0b43bb04402ac9f678c3b6174f7/view",
-   "locationBadge": "Intl"
+   "locationBadge": "Intl",
+   "level": "federal",
+   "source": "SAM.gov"
   }
- ]
+ ],
+ "sources": [
+  {
+   "id": "sam",
+   "name": "SAM.gov",
+   "level": "federal",
+   "status": "ok",
+   "listed": 72397,
+   "primary": 23,
+   "secondary": 15
+  },
+  {
+   "id": "caleprocure",
+   "name": "Cal eProcure",
+   "level": "state",
+   "status": "ok",
+   "listed": 330,
+   "open": 330,
+   "primary": 3,
+   "secondary": 7
+  },
+  {
+   "id": "sbcounty",
+   "name": "SB County",
+   "level": "local",
+   "status": "ok",
+   "listed": 23,
+   "open": 23,
+   "primary": 2,
+   "secondary": 0
+  },
+  {
+   "id": "rialto",
+   "name": "Rialto",
+   "level": "local",
+   "status": "ok",
+   "listed": 0,
+   "open": 0,
+   "primary": 0,
+   "secondary": 0
+  },
+  {
+   "id": "colton",
+   "name": "Colton",
+   "level": "local",
+   "status": "ok",
+   "listed": 0,
+   "open": 0,
+   "primary": 0,
+   "secondary": 0
+  }
+ ],
+ "stateLocalGeneratedAt": "2026-12-30T04:12:25Z"
 }
