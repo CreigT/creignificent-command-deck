@@ -62,7 +62,7 @@
     root.innerHTML =
       '<div class="cb-head">' +
         '<div class="cb-title"><span class="cb-page">PAGE 2</span><h1>Contract Board</h1><span class="cb-sub">Within 100 miles of Fontana, CA 92335</span></div>' +
-        '<div class="cb-status" id="cbStatus"></div>' +
+        '<div class="cb-head-right"><div class="pg-switch" id="cbSwitch" role="toolbar" aria-label="Pages"></div><div class="cb-status" id="cbStatus"></div></div>' +
       '</div>' +
       '<div class="cb-main">' +
         '<div class="cb-lists">' +
@@ -75,6 +75,7 @@
         '<div class="cb-sources" id="cbSources"></div>' +
         '<div class="cb-hint">Up / Down to choose <span>&middot;</span> Left / Right to switch list <span>&middot;</span> Back or Blue key to return to the deck</div></div>';
     document.getElementById('stage').appendChild(root);
+    if (window.PageSwitch) PageSwitch.buildSwitch(document.getElementById('cbSwitch'), 'contracts');
   }
 
   /* nth Sunday of a month (month is 0-based), as a UTC timestamp */
@@ -533,6 +534,8 @@
     if (root) root.hidden = true;
     if (hooks && hooks.onClose) hooks.onClose();
   }
+  /* Hide without returning focus, used when jumping straight to page 3. */
+  function hide() { if (root) root.hidden = true; }
   function toggle() { if (isOpen()) close(); else open(); }
 
   function moveSel(step) {
@@ -541,6 +544,14 @@
     markSelected();
     renderDetail();
   }
+  /* True when Left would not switch lists, so Left can move to the page buttons. */
+  function onLeftmostList() {
+    var i, hasPrimary = false;
+    for (i = 0; i < items.length; i++) if (items[i]._section === 'primary') hasPrimary = true;
+    if (!items.length || !hasPrimary) return true;
+    return items[sel] && items[sel]._section === 'primary';
+  }
+
   function switchSection(toSecondary) {
     if (!items.length) return;
     var i;
@@ -557,10 +568,13 @@
     var k = e.key, code = e.keyCode;
     var dirs = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
     var dir = dirs[k] || ({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' })[code];
+    var ok = k === 'Enter' || k === ' ' || code === 13;
     var back = k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'Back' || k === 'GoBack' || code === 10009 || code === 27;
     var blue = code === 406 || k === 'ColorF3Blue';
     e.preventDefault();
+    if (window.PageSwitch && PageSwitch.switchKey('contracts', e, dir, ok)) return;
     if (back || blue) { close(); return; }
+    if (dir === 'left' && onLeftmostList() && window.PageSwitch) { PageSwitch.focusSwitch('contracts'); return; }
     if (dir === 'up') moveSel(-1);
     else if (dir === 'down') moveSel(1);
     else if (dir === 'right') switchSection(true);
@@ -574,7 +588,7 @@
       setInterval(function () { if (isOpen()) load(); }, REFRESH_MS);
       setInterval(function () { if (isOpen()) render(); }, 60 * 1000);
     },
-    open: open, close: close, toggle: toggle, isOpen: isOpen, key: key,
+    open: open, close: close, hide: hide, toggle: toggle, isOpen: isOpen, key: key,
     state: function () { return { open: isOpen(), sel: sel, count: items.length, loaded: state.loaded }; }
   };
 })();

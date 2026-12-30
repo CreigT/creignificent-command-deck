@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' file: data: http://127.0.0.1:18103; connect-src http://127.0.0.1:18103 http://127.0.0.1:8001 ws://127.0.0.1:8001 http://192.168.1.189:8001 ws://192.168.1.189:8001; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' file: data: http://127.0.0.1:18103; connect-src 'self' http://127.0.0.1:18103 http://127.0.0.1:8001 ws://127.0.0.1:8001 http://192.168.1.189:8001 ws://192.168.1.189:8001; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icon.png">
 <title>CREIGNIFICENT Command Deck</title>
 <link rel="stylesheet" href="css/fonts.css">
@@ -66,7 +66,7 @@
 
   <footer>
     <div>Sponsored by <strong>CREIGNIFICENT LLC</strong></div>
-    <button type="button" class="cb-entry focusable" id="cbEntry" aria-label="Contract Board, page 2"><span class="cb-entry-key">BLUE</span><span>Contract Board</span><span class="cb-entry-sub">SAM.gov opportunities · OK to open</span></button>
+    <div class="foot-pages"><button type="button" class="cb-entry bo-entry focusable" id="boEntry" aria-label="Business Operations, page 3"><span class="cb-entry-key bo-entry-key">YELLOW</span><span>Business Operations</span><span class="cb-entry-sub">Income lanes · OK to open</span></button><button type="button" class="cb-entry focusable" id="cbEntry" aria-label="Contract Board, page 2"><span class="cb-entry-key">BLUE</span><span>Contract Board</span><span class="cb-entry-sub">SAM.gov opportunities · OK to open</span></button></div>
     <div class="hint">Arrows to move <span>·</span> OK to open <span>·</span> Back</div>
   </footer>
 
@@ -103,6 +103,8 @@
 <script src="js/apps.js"></script>
 <script src="js/vendor/qrcode-generator.js"></script>
 <script src="js/contracts.js"></script>
+<script src="js/bizops.js"></script>
+<script src="js/pages.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

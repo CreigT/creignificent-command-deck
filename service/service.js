@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.3.1).
+ * CREIGNIFICENT Command Deck helper service (v1.4.1).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -40,7 +40,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.3.1';
+  var VERSION = '1.4.1';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];

@@ -95,6 +95,15 @@
     cbEntry.addEventListener('click',function(){focusTile(cbEntry);openTile(cbEntry)});
     cbEntry.addEventListener('focus',function(){if(current!==cbEntry)setVisual(cbEntry)});
   }
+  var boEntry=$('boEntry');
+  if(boEntry&&cbEntry){
+    boEntry._data={name:'Business Operations',label:'Income lanes',preview:'Income lanes',icon:'calendar',kind:'bizops'};
+    boEntry.tabIndex=-1;
+    rows[rows.length-1]=[boEntry,cbEntry];
+    boEntry._row=cbEntry._row;boEntry._col=0;cbEntry._col=1;
+    boEntry.addEventListener('click',function(){focusTile(boEntry);openTile(boEntry)});
+    boEntry.addEventListener('focus',function(){if(current!==boEntry)setVisual(boEntry)});
+  }
   rows.forEach(function(r,i){r.forEach(function(b){b._row=i})});
 
   var current=null;
@@ -291,6 +300,7 @@
     else if(d.kind==='hdmi')openHdmi(d.name);
     else if(d.kind==='usb')openUsb();
     else if(d.kind==='contracts'){if(window.ContractBoard)window.ContractBoard.open();}
+    else if(d.kind==='bizops'){if(window.PageSwitch)window.PageSwitch.openOps('bizops');}
     else if(d.kind==='settings')showDialog('Settings','Use the Settings button on your TV remote to change TV settings. This dashboard does not change any TV settings.');
     else showDialog(d.name,cardDialogText(d));
   }
@@ -502,7 +512,7 @@
   /* ---------- Remote keys ---------- */
   function registerKeys(){
     if(!T||!T.tvinputdevice||!T.tvinputdevice.registerKey)return;
-    ['MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaTrackNext','MediaTrackPrevious','MediaRewind','MediaFastForward','ColorF3Blue'].forEach(function(k){
+    ['MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaTrackNext','MediaTrackPrevious','MediaRewind','MediaFastForward','ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue'].forEach(function(k){
       try{T.tvinputdevice.registerKey(k)}catch(e){}
     });
   }
@@ -511,8 +521,10 @@
   document.addEventListener('keydown',function(e){
     var k=e.key,code=e.keyCode;
     var blue=code===406||k==='ColorF3Blue';
+    if(window.BusinessOps&&BusinessOps.isOpen()){BusinessOps.key(e);return;}
     if(window.ContractBoard&&ContractBoard.isOpen()){ContractBoard.key(e);return;}
     if(blue&&!usbOpen&&!modal.classList.contains('open')){e.preventDefault();if(window.ContractBoard)ContractBoard.open();return;}
+    if(!usbOpen&&!modal.classList.contains('open')&&window.PageSwitch&&PageSwitch.deckColorKey(e))return;
     var dirs={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Up:'up',Down:'down',Left:'left',Right:'right'};
     var dir=dirs[k]||({37:'left',38:'up',39:'right',40:'down'})[code];
     var ok=k==='Enter'||k===' '||code===13;
@@ -755,11 +767,13 @@
   }
   draw();if(!reduced)requestAnimationFrame(animate);
 
-  if(window.ContractBoard)ContractBoard.init({svcRequest:svcRequest,inTizenBrew:inTizenBrew,onClose:function(){if(current)current.focus({preventScroll:true});}});
+  if(window.PageSwitch)PageSwitch.init({focusTile:focusTile,currentFocus:function(){return current},contractsButton:cbEntry,bizopsButton:boEntry});
+  if(window.ContractBoard)ContractBoard.init({svcRequest:svcRequest,inTizenBrew:inTizenBrew,onClose:function(){if(window.PageSwitch)PageSwitch.focusReturn();else if(current)current.focus({preventScroll:true});}});
+  if(window.BusinessOps)BusinessOps.init({svcRequest:svcRequest,inTizenBrew:inTizenBrew,buildSwitch:function(bar,page){if(window.PageSwitch)PageSwitch.buildSwitch(bar,page)},refreshSwitch:function(){if(window.PageSwitch)PageSwitch.refreshSwitch()},focusSwitch:function(p){if(window.PageSwitch)PageSwitch.focusSwitch(p)},switchKey:function(p,e,d,o){return window.PageSwitch?PageSwitch.switchKey(p,e,d,o):false},onClose:function(){if(window.PageSwitch)PageSwitch.focusReturn();else if(current)current.focus({preventScroll:true});}});
 
   // Start on Disney+, matching the approved mockup.
   focusTile(rows[2][4]);
 
   // Expose a small read-only state hook for automated tests.
-  window.__deck={board:function(){return window.ContractBoard?ContractBoard.state():null},getFocus:function(){return current?current._data.name:null},rows:function(){return rows.map(function(r){return r.map(function(b){return b._data.name})})},tracks:function(){return tracks.map(function(t){return t.title})}};
+  window.__deck={board:function(){return window.ContractBoard?ContractBoard.state():null},bizops:function(){return window.BusinessOps?BusinessOps.state():null},pages:function(){return window.PageSwitch?PageSwitch.state():null},getFocus:function(){return current?current._data.name:null},rows:function(){return rows.map(function(r){return r.map(function(b){return b._data.name})})},tracks:function(){return tracks.map(function(t){return t.title})}};
 })();
