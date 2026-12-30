@@ -286,6 +286,20 @@ footer .hint{gap:14px}
 /* v1.3.0: Tizen 5.5 (Chromium 69) ignores flex gap, so separate the longer subtitle with a margin */
 .cb-title .cb-sub{margin-left:18px}
 
+/* Contract Board: distance from 92335 and remote work (v1.3.1) */
+.cb-distance{color:#08150f;background:var(--green)}
+.cb-distance.cb-remote{color:#fff;background:#176b78}
+
+/* Cyber Student Opportunities (v1.3.1) */
+#cbSecondaryTitle{font-size:21px;letter-spacing:0;text-transform:none}
+.cb-opportunity{color:#fff;background:#345c91}
+.cb-student-sources{flex:none;font-size:16px;line-height:21px;color:#c3ced7;font-weight:600;margin:0 0 10px}
+.cb-student-sources[hidden]{display:none}
+#cbSecondarySec.is-empty{flex-wrap:wrap}
+.cb-detail-student .cb-kv:nth-child(3){width:50%}
+.cb-detail-student .cb-kv:nth-child(4){width:50%}
+.cb-detail-student .cb-d-label{letter-spacing:.5px}
+
 /* ---------- Business Operations, page 3, and page switch bar (v1.4.0) ---------- */
 /* No flex gap: Tizen 5.5 (Chromium 69) ignores it. Spacing uses margins. */
 .foot-pages{display:flex;align-items:center}
@@ -347,3 +361,15 @@ footer .hint{gap:14px}
 .bo-tools{display:flex;flex-wrap:wrap}
 .bo-tool{margin:0 8px 8px 0;padding:5px 12px;border-radius:9px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);font-size:18px;font-weight:700}
 .bo-expand-hint{margin-top:26px;padding:18px 20px;border-radius:14px;border:1px dashed rgba(0,229,160,.45);color:var(--green);font-size:22px;font-weight:700}
+
+/* v1.4.1: keep the radius subtitle, page switch bar and status readable together. */
+#contractBoard .cb-head{align-items:center}
+#contractBoard .cb-title{align-items:center;flex:none;margin-right:20px}
+#contractBoard .cb-heading{display:flex;flex-direction:column}
+#contractBoard .cb-heading h1{font-size:44px;line-height:44px;white-space:nowrap}
+#contractBoard .cb-heading .cb-sub{display:block;margin:2px 0 0;font-size:21px;line-height:25px;white-space:nowrap}
+#contractBoard .cb-head-right{align-items:center;flex:0 1 auto;min-width:0}
+#contractBoard .cb-status{max-width:560px;font-size:18px;line-height:22px;padding:8px 14px;box-sizing:border-box}
+#cbSecondarySec.is-empty{flex-wrap:nowrap;max-width:100%;box-sizing:border-box}
+#cbSecondarySec.is-empty .cb-list{order:1;flex:0 0 auto;margin-right:24px;white-space:nowrap}
+#cbSecondarySec.is-empty .cb-student-sources{order:2;flex:1 1 0;min-width:0;margin:0}

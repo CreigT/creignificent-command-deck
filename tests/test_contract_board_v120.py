@@ -36,13 +36,14 @@ rows = [
  notice('award', Type='Award Notice'),
 ]
 p, s, st = f.build(rows, NOW)
-check('region tiers first, then deadline', [x['id'] for x in p] == ['so1','so2','ca','tx2','tx1'], [(x['id'],x['locationBadge']) for x in p])
-check('location badges distinguish regions', [x['locationBadge'] for x in p] == ['SoCal','SoCal','California','TX','TX'])
-check('tier counts', (st['socal'],st['california'],st['nationwide']) == (2,1,2), st)
+check('v1.3.1: only local notices, sorted by deadline', [x['id'] for x in p] == ['so1','so2'], [(x['id'],x['locationBadge']) for x in p])
+check('local notices carry the Southern California badge', [x['locationBadge'] for x in p] == ['SoCal','SoCal'])
+check('regional counts exclude distant notices', (st['socal'],st['california'],st['nationwide']) == (2,0,0), st)
 check('unrestricted nationwide, foreign, closed, inactive and award notices excluded',
       not {'none','foreign','closed','inactive','award'} & {x['id'] for x in p})
 for code in ['SBA','SBP','8A','8AN','HZC','SDVOSBC','WOSB','EDWOSB']:
-    check('nationwide set-aside included: ' + code, f.build([notice('a', SetASideCode=code, SetASide=code)], NOW)[0] != [])
+    check('distant set-aside excluded: ' + code, f.build([notice('a', SetASideCode=code, SetASide=code)], NOW)[0] == [])
+    check('local set-aside retained: ' + code, f.build([notice('a', PopState='CA', PopCity='Fontana', PopZip='92335', SetASideCode=code, SetASide=code)], NOW)[0] != [])
 check('set-aside text works without a code', f.small_business_setaside(notice('a', SetASideCode='', SetASide='HUBZone Set-Aside')))
 for n in ['561790','561210','561730']:
     check(n + ' included with cleaning title', f.is_janitorial(notice('a', NaicsCode=n, ClassificationCode='', Title='Custodial services')))
@@ -52,11 +53,11 @@ check('state inferred from performance ZIP', f.location_of(notice('a', PopState=
 check('contracting office is not treated as work location', f.location_of(notice('a', PopState='', State='CO'))[0] == '')
 
 dup = [
- notice('old', **{'Sol#':'SAME'}, PopState='', Description='Work in Galt, CA.', PostedDate='2026-12-01'),
+ notice('old', **{'Sol#':'SAME'}, PopState='CA', PopCity='Fontana', PopZip='92335', PostedDate='2026-12-01'),
  notice('new', **{'Sol#':'SAME'}, PopState='', PostedDate='2026-12-20'),
 ]
 p,_,_=f.build(dup,NOW)
-check('amendment retains location from earlier posting', len(p)==1 and p[0]['id']=='new' and p[0]['locationBadge']=='California',p)
+check('amendment retains location from earlier posting', len(p)==1 and p[0]['id']=='new' and p[0]['locationBadge']=='SoCal' and p[0]['distanceMiles']==0,p)
 
 for n in ['541511','541512','541513','541519','541690','541715','518210']:
     check('AI/cyber NAICS included: '+n, f.is_ai_cyber(notice('a',NaicsCode=n,ClassificationCode='',Title='Zero trust cloud implementation')))
@@ -73,8 +74,8 @@ check('physical security excluded',not ai('Security guard services'))
 check('agency name alone does not match',not ai('Department of Homeland Security furniture'))
 check('cyber stays a word match',not ai('Social services'))
 
-many=[notice(i) for i in range(30)]
-many += [notice('a%d'%i,NaicsCode='541512',ClassificationCode='',Title='Cloud service %d'%i,
+many=[notice(i,PopState='CA',PopCity='Fontana',PopZip='92335') for i in range(30)]
+many += [notice('a%d'%i,PopState='CA',PopCity='Fontana',PopZip='92335',NaicsCode='541512',ClassificationCode='',Title='Cloud service %d'%i,
                 ResponseDeadLine=(NOW+datetime.timedelta(days=40-i)).isoformat()) for i in range(20)]
 p,s,st=f.build(many,NOW)
 check('caps are 25 janitorial and 15 AI/cyber',len(p)==25 and len(s)==15,(len(p),len(s)))

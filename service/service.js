@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.4.0).
+ * CREIGNIFICENT Command Deck helper service (v1.4.1).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -40,7 +40,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.4.0';
+  var VERSION = '1.4.1';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -397,14 +397,35 @@
     if (tc && tc.contractsTtlMs > 0) CONTRACTS_TTL_MS = tc.contractsTtlMs;
   } catch (eTc) {}
 
+  var STUDENT_URL = /^https:\/\/(?:www\.governmentjobs\.com\/careers\/[A-Za-z0-9_-]+\/jobs\/\d+(?:\/[^\s\\]*)?|www\.calcareers\.ca\.gov\/CalHrPublic\/Jobs\/JobPosting\.aspx\?JobControlId=\d+|sfs\.opm\.gov\/(?:Academia\/Institutions(?:#\d+)?|Student\/Overview)|niccs\.cisa\.gov\/training\/[^\s\\]*|nationalcyberleague\.org\/competition(?:\/faq)?|www\.usajobs\.gov\/job\/\d+)$/;
   var contracts = { data: null, fetchedAt: 0, triedAt: 0, error: '', busy: false, waiters: [] };
 
   function str(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
   function cleanItem(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
     var url = str(x.url, 300);
-    var level = x.level === 'state' || x.level === 'local' ? x.level : 'federal';
-    if (level === 'federal') {
+    var level = x.level === 'federal' || x.level === 'state' || x.level === 'local' ? x.level : 'program';
+    var studentTypes = ['Internship', 'Entry-level', 'Training', 'Scholarship', 'Competition'];
+    var student = studentTypes.indexOf(x.opportunityType) !== -1;
+    if (student) {
+      /* Only the published government sources can carry a government level. */
+      var government = {
+        'USAJOBS': ['federal', 'https://www.usajobs.gov/'],
+        'CyberCorps SFS': ['federal', 'https://sfs.opm.gov/'],
+        'NICCS': ['federal', 'https://niccs.cisa.gov/'],
+        'CalCareers': ['state', 'https://www.calcareers.ca.gov/'],
+        'GovernmentJobs': ['local', 'https://www.governmentjobs.com/']
+      };
+      var g = Object.prototype.hasOwnProperty.call(government, x.source) ? government[x.source] : null;
+      if (!g || g[0] !== x.level || url.indexOf(g[1]) !== 0) level = 'program';
+    } else if (x.level === undefined && (!x.source || x.source === 'SAM.gov') && /^https:\/\/sam\.gov\//.test(url)) {
+      level = 'federal'; /* older files contained only SAM.gov bids */
+    }
+    if (x.opportunityType !== undefined) {
+      if (!student || !STUDENT_URL.test(url)) return null;
+    } else if (level === 'program') {
+      if (!STATE_LOCAL_URL.test(url) && !/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
+    } else if (level === 'federal') {
       if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
     } else if (!STATE_LOCAL_URL.test(url)) {
       return null; /* a state or local bid without its own source link is not shown */
@@ -414,6 +435,13 @@
              type: str(x.type, 40), naics: str(x.naics, 8), psc: str(x.psc, 6), url: url };
     if (x.regionTier === 0 || x.regionTier === 1 || x.regionTier === 2) item.regionTier = x.regionTier;
     if (typeof x.locationBadge === 'string' && x.locationBadge) item.locationBadge = str(x.locationBadge, 16);
+    if (typeof x.distanceMiles === 'number' && isFinite(x.distanceMiles) && x.distanceMiles >= 0) item.distanceMiles = x.distanceMiles;
+    if (typeof x.distanceSource === 'string' && x.distanceSource) item.distanceSource = str(x.distanceSource, 20);
+    if (x.remote === true) item.remote = true;
+    if (student) {
+      item.opportunityType = x.opportunityType;
+      if (x.note) item.note = str(x.note, 180);
+    }
     return item;
   }
   /* v1.3.0: state and local bid pages the QR code may open. */
@@ -421,11 +449,18 @@
   function cleanSources(a) {
     var out = [], i, x;
     if (!a || typeof a.length !== 'number') return out;
-    for (i = 0; i < a.length && out.length < 12; i++) {
+    for (i = 0; i < a.length && out.length < 24; i++) {
       x = a[i];
       if (!x || typeof x !== 'object' || typeof x.name !== 'string') continue;
-      out.push({ id: str(x.id, 30), name: str(x.name, 40), level: str(x.level, 10),
-                 status: x.status === 'ok' ? 'ok' : 'unavailable' });
+      var cleanSource = { id: str(x.id, 30), name: str(x.name, 40), level: str(x.level, 10),
+                 status: x.status === 'ok' ? 'ok' : 'unavailable' };
+      if (x.group === 'students') {
+        cleanSource.group = 'students';
+        if (x.id === 'ncl') cleanSource.level = 'program';
+        if (x.reason === 'needs API key') cleanSource.reason = 'needs API key';
+        if (x.warnings && typeof x.warnings.length === 'number' && x.warnings.length) cleanSource.warnings = ['Some requests did not complete'];
+      }
+      out.push(cleanSource);
     }
     return out;
   }
@@ -450,6 +485,8 @@
     var result = { generatedAt: j.generatedAt, source: str(j.source, 100) || 'SAM.gov',
              counts: outCounts, primary: p, secondary: s };
     if (j.sources) result.sources = cleanSources(j.sources);
+    if (j.secondaryKind === 'cyber-students') result.secondaryKind = 'cyber-students';
+    if (j.radius && j.radius.zip === '92335' && j.radius.miles === 100) result.radius = { zip: '92335', miles: 100 };
     return result;
   }
 

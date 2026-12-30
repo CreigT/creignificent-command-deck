@@ -91,12 +91,12 @@
   function contractCounts() {
     var d = contracts.resp && contracts.resp.ok && contracts.resp.data ? contracts.resp.data : null;
     if (!d) return null;
-    var p = openItems(d.primary), s = openItems(d.secondary), all = p.concat(s), due = 0, now = Date.now(), i, t;
+    var p = window.ContractBoard.visible(d, 'primary'), s = window.ContractBoard.visible(d, 'secondary'), all = p.concat(s), due = 0, now = Date.now(), i, t;
     for (i = 0; i < all.length; i++) {
       t = Date.parse(all[i].deadline);
       if (!isNaN(t) && t > now && t - now <= 7 * DAY) due++;
     }
-    return { janitorial: p.length, ai: s.length, due: due, stale: !!(contracts.resp.stale || contracts.offline) };
+    return { janitorial: p.length, students: d.secondaryKind === 'cyber-students' ? s.length : 'N/A', due: due, stale: !!(contracts.resp.stale || contracts.offline) };
   }
 
   function contractNote() {
@@ -123,7 +123,7 @@
       box.appendChild(n);
       return box;
     }
-    [['Janitorial bids', c.janitorial], ['AI / cyber bids', c.ai], ['Due within 7 days', c.due]].forEach(function (p) {
+    [['Janitorial bids', c.janitorial], ['Student opps', c.students], ['Due in 7 days (both lists)', c.due]].forEach(function (p) {
       var m = el('span', 'bo-metric');
       m.appendChild(el('span', 'bo-metric-k', p[0]));
       m.appendChild(el('span', 'bo-metric-v', String(p[1])));
@@ -190,7 +190,7 @@
       row.appendChild(liveChips());
       ms.appendChild(row);
       var c = contractCounts();
-      ms.appendChild(el('div', 'bo-note', c ? 'Live counts from the Contract Board data (page 2).' + (c.stale ? ' Offline, showing the last download.' : '') : contractNote() + '.'));
+      ms.appendChild(el('div', 'bo-note', c ? 'Live counts from the Contract Board data (page 2). Due in 7 days includes janitorial bids and student opportunities with a listed deadline.' + (c.stale ? ' Offline, showing the last download.' : '') : contractNote() + '.'));
     } else {
       (lane.metrics || []).forEach(function (m) { row.appendChild(metricChip(m)); });
       ms.appendChild(row);

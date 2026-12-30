@@ -1,8 +1,7 @@
 /* Contract Board, page 2 of the CREIGNIFICENT Command Deck (v1.1.0).
  *
- * Shows open federal contract opportunities from SAM.gov: janitorial work in
- * Southern California, the rest of California and nationwide set-asides, and
- * a list of AI and cybersecurity work. The data
+ * Shows janitorial contracts and Cyber Student Opportunities within 100 miles
+ * of Fontana, CA 92335, and explicitly remote opportunities. The data
  * comes from the helper service (GET /contracts on 127.0.0.1:18103), which
  * reads a small public JSON file built once a day from SAM.gov's daily CSV.
  * QR codes are drawn on the TV by the vendored qrcode-generator library.
@@ -62,13 +61,13 @@
     root.hidden = true;
     root.innerHTML =
       '<div class="cb-head">' +
-        '<div class="cb-title"><span class="cb-page">PAGE 2</span><h1>Contract Board</h1><span class="cb-sub">Federal, California state and Inland Empire local bids</span></div>' +
+        '<div class="cb-title"><span class="cb-page">PAGE 2</span><div class="cb-heading"><h1>Contract Board</h1><span class="cb-sub">Within 100 miles of Fontana, CA 92335</span></div></div>' +
         '<div class="cb-head-right"><div class="pg-switch" id="cbSwitch" role="toolbar" aria-label="Pages"></div><div class="cb-status" id="cbStatus"></div></div>' +
       '</div>' +
       '<div class="cb-main">' +
         '<div class="cb-lists">' +
           '<div class="cb-sec" id="cbPrimarySec"><div class="cb-sec-title" id="cbPrimaryTitle"></div><div class="cb-list" id="cbPrimary"></div></div>' +
-          '<div class="cb-sec" id="cbSecondarySec"><div class="cb-sec-title" id="cbSecondaryTitle"></div><div class="cb-list" id="cbSecondary"></div></div>' +
+          '<div class="cb-sec" id="cbSecondarySec"><div class="cb-sec-title" id="cbSecondaryTitle"></div><div class="cb-student-sources" id="cbStudentSources" hidden></div><div class="cb-list" id="cbSecondary"></div></div>' +
         '</div>' +
         '<div class="cb-detail" id="cbDetail"></div>' +
       '</div>' +
@@ -207,17 +206,36 @@
     var gen = Date.parse(d.generatedAt);
     var old = Date.now() - gen > OLD_DATA_MS;
     var s = 'Updated ' + ptDateTime(gen) + ' from SAM.gov';
+    if (!d.radius) return { text: s + ' \u00b7 waiting for distance-filtered data', cls: 'warn' };
     if (r.stale || state.offline) return { text: s + ' \u00b7 offline, showing last download', cls: 'warn' };
     if (old) return { text: s + ' \u00b7 older than 2 days', cls: 'warn' };
     return { text: s, cls: 'ok' };
   }
 
   function levelOf(it) {
-    return it.level === 'state' ? 'state' : (it.level === 'local' ? 'local' : 'federal');
+    var l = it.level, url = String(it.url || '');
+    var student = it._section === 'secondary' || it.opportunityType !== undefined;
+    if (student) {
+      var government = {
+        'USAJOBS': ['federal', 'https://www.usajobs.gov/'],
+        'CyberCorps SFS': ['federal', 'https://sfs.opm.gov/'],
+        'NICCS': ['federal', 'https://niccs.cisa.gov/'],
+        'CalCareers': ['state', 'https://www.calcareers.ca.gov/'],
+        'GovernmentJobs': ['local', 'https://www.governmentjobs.com/']
+      };
+      var g = it.source && Object.prototype.hasOwnProperty.call(government, it.source) ? government[it.source] : null;
+      return g && g[0] === l && url.indexOf(g[1]) === 0 ? l : 'program';
+    }
+    if (it.source === 'National Cyber League' || /^https:\/\/(?:www\.)?nationalcyberleague\.org\//.test(url)) return 'program';
+    if (l === 'state' || l === 'local') {
+      return !it.source || ['Cal eProcure', 'SB County ePro', 'SB County', 'Rialto', 'City of Rialto', 'Colton', 'City of Colton'].indexOf(it.source) !== -1 ? l : 'program';
+    }
+    if ((!it.source || it.source === 'SAM.gov') && /^https:\/\/sam\.gov\//.test(url) && (l === 'federal' || l === undefined)) return 'federal';
+    return 'program';
   }
   function levelLabel(it) {
     var l = levelOf(it);
-    return l === 'state' ? 'State' : (l === 'local' ? 'Local' : 'Federal');
+    return l === 'state' ? 'State' : (l === 'local' ? 'Local' : (l === 'federal' ? 'Federal' : 'Program'));
   }
   var LEVEL_RANK = { local: 0, state: 1, federal: 2 };
   /* Region tier: SoCal 0, California 1, elsewhere 2. Older federal AI rows have no
@@ -235,9 +253,25 @@
     if (!d.sources || !d.sources.length) return 'SAM.gov: ok';
     for (i = 0; i < d.sources.length; i++) {
       s = d.sources[i];
-      out.push(s.name + ': ' + (s.status === 'ok' ? 'ok' : 'unavailable'));
+      if (s.group === 'students') continue;
+      out.push(s.name + ': ' + sourceStatus(s));
     }
     return out.join(' \u00b7 ');
+  }
+  function sourceStatus(s) {
+    if (s.status === 'ok') return s.warnings && s.warnings.length ? 'partial' : 'ok';
+    return s.reason === 'needs API key' ? 'unavailable (needs API key)' : 'unavailable';
+  }
+  function studentSourcesLine() {
+    var d = data(), out = [];
+    if (!d) return '';
+    (d.sources || []).forEach(function (s) {
+      if (s.group === 'students') out.push(s.name + ': ' + sourceStatus(s));
+    });
+    return out.length ? out.join(' \u00b7 ') : 'Cyber Student Opportunities sources: unavailable';
+  }
+  function studentType(it) {
+    return ['Internship', 'Entry-level', 'Training', 'Scholarship', 'Competition'].indexOf(it.opportunityType) !== -1 ? it.opportunityType : '';
   }
 
   function locationBadge(it) {
@@ -265,6 +299,21 @@
     return p.month + ' ' + p.day;
   }
 
+  function validDistance(it) {
+    return typeof it.distanceMiles === 'number' && isFinite(it.distanceMiles) &&
+      it.distanceMiles >= 0 && it.distanceMiles <= 100;
+  }
+  function allowed(it, sec) {
+    if (sec === 'secondary' && !studentType(it)) return false; /* hide earlier contract bids */
+    return it.remote === true || validDistance(it);
+  }
+  function distanceText(it) {
+    if (it.remote === true) return 'Remote';
+    if (validDistance(it)) return Math.round(it.distanceMiles) + ' mi';
+    if (it.locationBadge === 'Statewide') return 'Statewide';
+    return '';
+  }
+
   function row(it, idx) {
     var di = daysInfo(it.deadline);
     var r = el('div', 'cb-row');
@@ -275,10 +324,21 @@
     var meta = el('div', 'cb-row-meta');
     var loc = locationBadge(it);
     var locCls = loc === 'SoCal' ? ' cb-loc-socal' : (loc === 'California' ? ' cb-loc-ca' : '');
-    meta.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
-    meta.appendChild(el('span', 'cb-badge cb-loc' + locCls, loc));
-    var sa = shortSetAside(it.setAside);
-    meta.appendChild(el('span', 'cb-badge cb-set' + (sa === 'No set-aside' ? ' cb-set-none' : ''), sa));
+    if (it._section === 'secondary' && studentType(it)) {
+      meta.appendChild(el('span', 'cb-badge cb-opportunity', studentType(it)));
+    } else {
+      if (levelOf(it) !== 'program') meta.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
+    }
+    var distance = distanceText(it);
+    meta.appendChild(el('span', 'cb-badge cb-distance' + (it.remote === true ? ' cb-remote' : ''), distance));
+    /* Distance or Remote replaces the old region badge; the detail panel shows the full place. */
+    if (!distance && loc !== 'SoCal' && loc !== distance) {
+      meta.appendChild(el('span', 'cb-badge cb-loc' + locCls, loc));
+    }
+    if (it._section !== 'secondary') {
+      var sa = shortSetAside(it.setAside);
+      meta.appendChild(el('span', 'cb-badge cb-set' + (sa === 'No set-aside' ? ' cb-set-none' : ''), sa));
+    }
     if (di.t) meta.appendChild(el('span', 'cb-date', ptShortDate(di.t))); meta.appendChild(el('span', 'cb-agency', it.agency || ''));
     meta.appendChild(el('div', 'cb-days' + (di.urgent ? ' urgent' : ''), di.text));
     r.appendChild(meta);
@@ -319,30 +379,36 @@
     }
     if (sel >= items.length) sel = items.length - 1;
     var it = items[sel], di = daysInfo(it.deadline);
-    var detailLabel = it._section === 'primary' ? (locationBadge(it) === 'SoCal' ? 'Southern California janitorial' : 'Janitorial · ' + locationBadge(it)) : 'AI and cybersecurity';
+    var detailLabel = it._section === 'primary' ? (it.remote === true ? 'Remote janitorial' : (locationBadge(it) === 'SoCal' ? 'Southern California janitorial' : 'Janitorial · ' + locationBadge(it))) : 'Cyber Student Opportunities';
     var lab = el('div', 'cb-d-label');
     lab.appendChild(el('span', 'cb-d-label-text', detailLabel));
     lab.appendChild(document.createTextNode(' '));
-    lab.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
+    if (levelOf(it) !== 'program') lab.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
     box.appendChild(lab);
     box.appendChild(el('div', 'cb-d-title', it.title));
     var grid = el('div', 'cb-d-grid');
     function kv(k, v, cls) { var w = el('div', 'cb-kv'); w.appendChild(el('div', 'cb-k', k)); w.appendChild(el('div', 'cb-v' + (cls ? ' ' + cls : ''), v || 'Not listed')); grid.appendChild(w); }
-    kv('Agency', it.agency);
-    kv('Set-aside', it.setAside);
-    kv('Place', placeOf(it));
-    kv('Notice type', it.type);
-    kv('Response deadline', di.t ? ptDateTime(di.t) : '', di.urgent ? 'urgent' : '');
+    var student = it._section === 'secondary' && studentType(it);
+    box.classList.toggle('cb-detail-student', !!student);
+    kv(student ? 'Organization' : 'Agency', it.agency);
+    if (student) kv('Type', studentType(it));
+    else kv('Set-aside', it.setAside);
+    var detailDistance = distanceText(it);
+    kv('Place', student && it.remote === true ? 'Remote' : placeOf(it) + (!detailDistance ? '' : ' · ' + detailDistance +
+       (it.remote === true || it.locationBadge === 'Statewide' ? '' : ' from 92335')));
+    if (student) kv('Details', it.note);
+    else kv('Notice type', it.type);
+    kv(student ? 'Deadline' : 'Response deadline', di.t ? ptDateTime(di.t) : '', di.urgent ? 'urgent' : '');
     grid.lastChild.classList.add('cb-kv-full');
     kv('Time left', di.text, di.urgent ? 'urgent' : '');
     grid.lastChild.classList.add('cb-kv-full');
     box.appendChild(grid);
     var q = el('div', 'cb-qr');
     var svg = qrSvg(it.url);
-    if (svg) { q.innerHTML = svg; q.setAttribute('aria-label', 'QR code for the bid page on ' + (it.source || 'SAM.gov')); }
+    if (svg) { q.innerHTML = svg; q.setAttribute('aria-label', (student ? 'QR code for the official page on ' : 'QR code for the bid page on ') + (it.source || 'SAM.gov')); }
     else q.appendChild(el('div', 'cb-detail-empty', 'QR code unavailable'));
     box.appendChild(q);
-    box.appendChild(el('div', 'cb-qr-note', 'Scan to open this bid on ' + (it.source || 'SAM.gov')));
+    box.appendChild(el('div', 'cb-qr-note', (student ? 'Scan to open the official page on ' : 'Scan to open this bid on ') + (it.source || 'SAM.gov')));
     box.appendChild(el('div', 'cb-url', it.url));
   }
 
@@ -354,6 +420,10 @@
       if (!first) { list.style.flex = ''; list.style.height = ''; return; }
       var sec = list.parentNode, title = sec.firstChild;
       var titleH = title.offsetHeight + (parseFloat(window.getComputedStyle(title).marginBottom) || 0);
+      if (id === 'cbSecondary') {
+        var ss = document.getElementById('cbStudentSources');
+        if (ss && !ss.hidden) titleH += ss.offsetHeight + (parseFloat(window.getComputedStyle(ss).marginBottom) || 0);
+      }
       var available = sec.clientHeight - titleH;
       var step = first.offsetHeight + (parseFloat(window.getComputedStyle(first).marginBottom) || 0);
       var gap = step - first.offsetHeight;
@@ -388,6 +458,9 @@
     s.className = 'cb-status ' + st.cls;
     var srcLine = document.getElementById('cbSources');
     if (srcLine) srcLine.textContent = sourcesLine();
+    var studentLine = document.getElementById('cbStudentSources');
+    studentLine.hidden = !d;
+    studentLine.textContent = d ? studentSourcesLine() : '';
     var p = [], q = [];
     items = [];
     if (d) {
@@ -397,6 +470,7 @@
         list.forEach(function (it) {
           var t = Date.parse(it.deadline);
           if (!isNaN(t) && t <= now) return; /* deadline passed since the file was built */
+          if (!allowed(it, sec)) return; /* also hides older data published before the radius filter */
           var c = {}, k;
           for (k in it) if (Object.prototype.hasOwnProperty.call(it, k)) c[k] = it[k];
           c._section = sec;
@@ -404,11 +478,14 @@
         });
         out = dedupe(out);
         out.sort(function (a, b) {
-          var ta = tierOf(a, sec), tb = tierOf(b, sec);
-          if (ta !== tb) return ta - tb;
-          var la = LEVEL_RANK[levelOf(a)], lb = LEVEL_RANK[levelOf(b)];
-          if (la !== lb) return la - lb;
-          return Date.parse(a.deadline) - Date.parse(b.deadline);
+          var da = Date.parse(a.deadline), db = Date.parse(b.deadline);
+          if (isNaN(da)) da = Infinity;
+          if (isNaN(db)) db = Infinity;
+          if (da === db) {
+            var xa = String(a.title || ''), xb = String(b.title || '');
+            return xa < xb ? -1 : (xa > xb ? 1 : 0);
+          }
+          return da < db ? -1 : 1;
         });
         return out;
       }
@@ -425,16 +502,18 @@
       sl.parentNode.classList.remove('is-empty');
       pl.style.flex = ''; pl.style.height = ''; sl.style.flex = ''; sl.style.height = '';
       document.getElementById('cbPrimaryTitle').textContent = 'Janitorial';
-      document.getElementById('cbSecondaryTitle').textContent = 'AI and cybersecurity';
+      document.getElementById('cbSecondaryTitle').textContent = 'Cyber Student Opportunities';
       pl.appendChild(el('div', 'cb-empty', st.text));
     } else {
       var counts = d.counts || {};
       function total(name, source, shown) {
+        if (!d.radius) return shown.length;
         var published = typeof counts[name] === 'number' ? counts[name] : source.length;
         return Math.max(shown.length, published - Math.max(0, source.length - shown.length));
       }
       renderList(pl, document.getElementById('cbPrimaryTitle'), p, 'Janitorial', 0, total('primaryTotal', d.primary || [], p));
-      renderList(sl, document.getElementById('cbSecondaryTitle'), q, 'AI and cybersecurity', p.length, total('secondaryTotal', d.secondary || [], q));
+      renderList(sl, document.getElementById('cbSecondaryTitle'), q, 'Cyber Student Opportunities', p.length,
+          d.secondaryKind === 'cyber-students' ? total('secondaryTotal', d.secondary || [], q) : q.length);
       if ((!p.length && q.length) || (p.length && !q.length)) lists.className = 'cb-lists cb-one-empty';
     }
     if (previous) {
@@ -526,6 +605,17 @@
       build();
       setInterval(function () { if (isOpen()) load(); }, REFRESH_MS);
       setInterval(function () { if (isOpen()) render(); }, 60 * 1000);
+    },
+    /* Business Operations uses the same visibility rules as this page. */
+    visible: function (d, sec) {
+      if (!d || !d[sec]) return [];
+      var now = Date.now();
+      return dedupe(d[sec].filter(function (it) {
+        if (!it) return false;
+        var t = Date.parse(it.deadline);
+        if (!isNaN(t) && t <= now) return false;
+        return allowed(it, sec);
+      }));
     },
     open: open, close: close, hide: hide, toggle: toggle, isOpen: isOpen, key: key,
     state: function () { return { open: isOpen(), sel: sel, count: items.length, loaded: state.loaded }; }

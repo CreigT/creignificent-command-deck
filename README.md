@@ -56,18 +56,45 @@ Outside TizenBrew, for example in a desktop browser preview, the helper service 
 ## Business Operations, page 3 (v1.4.0)
 
 - Page 3, **Business Operations**, shows the six income lanes from the ROI Lane Roadmaps in revenue-first rank order: 1 Repeat Clients, 2 Contracts, 3 Fiverr & Etsy, 4 Data Products, 5 Apps, 6 Terrence AI Hub. Each lane shows its rank, a short goal line, its next 3 steps and the laptop tools that produce material for it. The lane text is baked into `app/data/business-operations.json`, and the page shows "Roadmap as of Dec 29, 2026".
-- The Contracts lane shows live counts from the Contract Board data: janitorial bids, AI and cybersecurity bids, and bids due within 7 days. If that data is missing or offline, the lane says so instead of showing numbers. Every other metric (open quotes, revenue, Fiverr and Etsy sales, dataset sales, app sales, YouTube subscribers) says **NOT CONNECTED** until a real source is connected.
+- The Contracts lane shows live counts from the Contract Board data: janitorial bids, student opportunities, and items from both lists due within 7 days. If that data is missing or offline, the lane says so instead of showing numbers. Every other metric (open quotes, revenue, Fiverr and Etsy sales, dataset sales, app sales, YouTube subscribers) says **NOT CONNECTED** until a real source is connected.
 - Open page 3 with the **Business Operations** footer button (Down, Left, OK) or the **Yellow** color key. Up and Down move between lanes, OK expands or collapses the selected lane.
 - Page 2 and page 3 each show a page switch bar at the top right with **Home**, **Contract Board** and **Business Operations**. The current page is highlighted. On page 3, Up from lane 1 moves to the bar. On page 2, Left from the janitorial list moves to the bar. Left and Right move along the bar, OK opens the chosen page, Down returns to the page.
 - Color keys: **Green** or **Red** = Home, **Blue** = Contract Board (on page 2, Blue still returns to the deck), **Yellow** = Business Operations. Back on page 2 or page 3 always returns to the deck and never exits the app. Back from page 3 puts focus on the Business Operations button.
 - The Content Security Policy now allows the page to read its own `data/business-operations.json` (`connect-src 'self'`).
+
+## Contract Board: within 100 miles of Fontana (v1.4.1)
+
+- Both lists include work whose place of performance is within **100 miles** of Fontana, CA 92335. Distances are approximate straight-line miles, not driving distances. Each row shows, for example, 34 mi.
+- SAM.gov notices use the place-of-performance ZIP code (PopZip), then the exact place-of-performance city and state (PopCity, PopState) when the ZIP code cannot be located. The contracting office is never used as the place of work. Federal notices with no usable location are left out unless the work is explicitly remote.
+- San Bernardino County, Rialto and Colton bids are local sources. They are kept unless an individual notice names a distant work location. County-only notices use the county seat to estimate distance (Ventura County uses the Census county point).
+- Cal eProcure bids use a stated location or county. Otherwise the title, then the description, must name an in-range county or city. The six California counties treated as in range are Los Angeles, Orange, Riverside, San Bernardino, San Diego and Ventura. Specific cities and ZIP codes are still checked individually. Janitorial notices that name both nearby and distant locations are left out.
+- Both lists include work from anywhere when the title or description explicitly says the work itself is remote. These rows show **Remote** instead of a distance. Virtual meetings, virtual machines, remote technical systems, negated statements and missing locations do not count. Janitorial notices must explicitly say "remote" or "remotely".
+- Each list is sorted by response deadline. Government opportunities show Federal, State and Local badges; non-government programs such as the National Cyber League show no government level badge. QR codes and the source status line remain. Empty lists say **None open right now**.
+- After this update is merged, run the **Contract Board data** workflow manually to publish distance-filtered data; otherwise it happens at the next daily run. Until then, the TV hides older entries that have no distance information.
+
+Distance data comes from the [U.S. Census Bureau 2026 Gazetteer Files](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html): [ZIP Code Tabulation Areas](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_zcta_national.zip), [places](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_place_national.zip) and [counties](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_counties_national.zip), plus the [2020 ZCTA-to-county relationship file](https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt). The reduced subset is stored in scripts/geo_centroids.json, so the daily workflow does not need to download it.
+
+## Contract Board: Cyber Student Opportunities (v1.4.1)
+
+The second list replaced the former AI and cybersecurity contract bids. It shows beginner IT and cybersecurity opportunities for students, with the same rule: within 100 miles of Fontana, CA 92335, or explicitly remote or online. Each row is tagged **Internship**, **Entry-level**, **Training**, **Scholarship** or **Competition**. Deadlines are shown when the source lists one; otherwise the row says **Deadline not listed**, and undated rows come after dated rows. The QR code opens the official page.
+
+- **CalCareers**: public California state job search for IT student assistants, California's entry-level Information Technology Associate and Technician classifications, apprenticeships and traineeships.
+- **GovernmentJobs (NEOGOV)**: public job boards for San Bernardino County, Riverside County, Los Angeles County, the City of Fontana and the City of Riverside. Detail pages provide the closing date when one is listed.
+- **CyberCorps Scholarship for Service**: participating universities listed by the U.S. Office of Personnel Management. Universities marked as not currently accepting applications are left out. Each university sets its own application process.
+- **CISA/NICCS**: CISA Learning, the no-cost online cybersecurity training page on NICCS.
+- **National Cyber League**: the season schedule and FAQ on nationalcyberleague.org.
+- **USAJOBS** (optional): the USAJOBS Search API requires a free API key. Without one, the source is shown as unavailable (needs API key). To enable it, add the GitHub Actions repository secrets USAJOBS_API_KEY and USAJOBS_EMAIL (the email registered for that key). It then reads job series 2210 for Pathways student and recent-graduate openings and lower-grade public announcements. This integration has only been tested with sample data.
+
+scripts/student_opportunities.py checks robots.txt, respects crawl delays and does not log in to any site. A source that fails is marked unavailable independently of the others; **partial** means some requests to that source failed. A successful search with no matching opportunities remains **ok**. Student source statuses appear under the second list's heading. No personal contact details are copied.
+
+The daily workflow passes --janitorial-only to the two contract scripts. The former AI and cybersecurity contract code remains available only by running those scripts without that flag, and the TV does not display those former bids as student opportunities. It can be removed independently of scripts/student_opportunities.py.
 
 ## Contract Board: state and local bids (v1.3.0)
 
 - The Contract Board now lists **California state bids** from Cal eProcure (the California State Contracts Register) and **Inland Empire local bids** from San Bernardino County ePro and the City of Rialto and City of Colton bid postings, next to the federal SAM.gov bids.
 - Each row and the detail panel show a level badge: **Federal**, **State** or **Local**. The QR code opens that bid's own page on its source site.
 - The footer shows a source status line, for example SAM.gov: ok, Cal eProcure: ok, SB County: unavailable (separated by dots). Each source is read separately; if one cannot be read, the others are still published and that source says unavailable.
-- Sorting stays region tier first (SoCal, then the rest of California, then elsewhere), then Local, State, Federal, then deadline, so local and state Southern California bids come first.
+- Since v1.3.1, each list is sorted by response deadline across all levels.
 - Sources are public pages that need no login. Fontana, Ontario, the City of Riverside and Rancho Cucamonga use PlanetBids, whose data service refuses direct access, and Riverside County's purchasing site answers with a Cloudflare check, so those are not used. BidNet Direct is an aggregator that repeats the official sources and is not used.
 - scripts/state_local_bids.py runs after scripts/contract_board_filter.py in the daily workflow. Each item gets a level (federal, state or local) and a source, and the file gets a sources list with each source's status.
 - After updating to v1.3.0, run the **Contract Board data** workflow manually to publish the state and local bids immediately; otherwise it happens at the next daily run.
@@ -79,11 +106,11 @@ The Command Deck has a second page, **Contract Board**. The home page stays the 
 ### Switching pages
 - From the home page, press **Down** until the **Contract Board** button in the footer is highlighted, then press **OK**.
 - Or press the **Blue** color key, if the remote has one. TizenBrew registers it because `package.json` lists `ColorF3Blue`.
-- On the Contract Board, press **Back** or the **Blue** key to return to the home page. **Up / Down** chooses an opportunity, and **Left / Right** switches between the janitorial list and the AI and cybersecurity list.
+- On the Contract Board, press **Back** or the **Blue** key to return to the home page. **Up / Down** chooses an opportunity, and **Left / Right** switches between the janitorial list and Cyber Student Opportunities.
 
 ### What it shows
-- **Janitorial** (up to 25): open notices for janitorial or custodial work (NAICS 561720, PSC S201, or NAICS 561790 / 561210 / 561730 with a cleaning word in the title). Southern California comes first (Los Angeles, Orange, Riverside, San Bernardino, San Diego, Ventura, Imperial, Kern or Santa Barbara county), then the rest of California, then US notices with small-business-type set-asides (small business, 8(a), WOSB, SDVOSB, HUBZone). Each tier is sorted by deadline. The set-aside is shown as SAM.gov lists it and does not mean CREIGNIFICENT LLC qualifies for it.
-- **AI and cybersecurity** (up to 15): open nationwide notices in NAICS 541511, 541512, 541513, 541519, 541690, 541715 and 518210, or with an IT product service code, whose titles match cyber, security, AI, machine learning, data, network, SOC, zero trust or cloud keywords. Pure training notices and certain medical equipment, hardware, subscription and non-IT security notices are left out unless AI is central. Sorted by deadline.
+- **Janitorial** (up to 25): open notices for janitorial or custodial work (NAICS 561720, PSC S201, or NAICS 561790 / 561210 / 561730 with a cleaning word in the title). Only notices within 100 miles of Fontana, CA 92335, or explicitly remote work, are included. The list is sorted by deadline. The set-aside is shown as SAM.gov lists it and does not mean CREIGNIFICENT LLC qualifies for it.
+- **Cyber Student Opportunities** (up to 40): internships, entry-level and trainee IT jobs, online training, scholarships and competitions for beginning cybersecurity students, within 100 miles of Fontana, CA 92335, or explicitly remote. Sorted by deadline; opportunities without a listed deadline come last.
 - Only active notices that are not award notices or justifications, and whose response deadline is still in the future, are listed. Repeat postings of the same opportunity (the same solicitation number, or the same title, agency and deadline) are merged, keeping the most actionable and then the newest posting.
 - v1.2.0 places the two lists side by side with compact rows, showing eight or more opportunities in each at 1920 by 1080. Use **Up / Down** to scroll. Each heading shows the number listed out of the matching total. If one list is empty, its pane shrinks and the other list expands. Each row shows the title, a location badge (SoCal, California, state abbreviation, or US/Intl when no single state is known), the set-aside and the deadline. The panel on the right shows the full set-aside, agency, place, notice type, exact Pacific deadline and a QR code that opens its SAM.gov page. The QR code is drawn on the TV by the MIT-licensed qrcode-generator library.
 - The status line shows `Updated <date time> from SAM.gov`. If the helper cannot refresh, it adds `offline, showing last download`. If the file is more than 2 days old, it adds `older than 2 days`. If no data is available, the page says `Contract data not published yet` or `Contract data unavailable`.
@@ -121,6 +148,9 @@ Contract Board fixes in v1.1.1: if the helper stops answering after a good load,
 | `app/` | The Tizen web app, ready to import into Tizen Studio |
 | `scripts/contract_board_filter.py` | Filters the SAM.gov daily CSV into `contracts.json` for the Contract Board |
 | `scripts/state_local_bids.py` | Adds California state and Inland Empire local bids to `contracts.json` (v1.3.0) |
+| `scripts/contract_radius.py` | Calculates distance from 92335 and detects explicitly remote work (v1.3.1) |
+| `scripts/geo_centroids.json` | Subset of U.S. Census Bureau geographic data used for distances |
+| scripts/student_opportunities.py | Builds the Cyber Student Opportunities list from public job, training, scholarship and competition pages (v1.3.1) |
 | `.github/workflows/contract-board-data.yml` | Daily workflow that publishes `contracts.json` to the `data` branch |
 | `app/config.xml` | Tizen manifest: package `Crgnfcnt01`, app id `Crgnfcnt01.CommandDeck`, TV profile, 3 public privileges, CSP |
 | `app/index.html` | Page structure (look kept from the approved mockup) |
