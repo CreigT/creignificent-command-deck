@@ -1,5 +1,7 @@
 # Builds the Contract Board data file once a day from SAM.gov's public daily
-# Contract Opportunities CSV extract (no key needed) and publishes the small
+# Contract Opportunities CSV extract (no key needed), adds California state bids
+# (Cal eProcure) and Inland Empire local bids (San Bernardino County ePro, City of
+# Rialto, City of Colton) from their public pages, and publishes the small
 # filtered JSON on the "data" branch. It never commits to main.
 #
 # Scheduled runs start only after this file is on the default branch (main).
@@ -30,6 +32,13 @@ jobs:
         run: |
           python3 scripts/contract_board_filter.py --download --csv "$RUNNER_TEMP/ContractOpportunitiesFullCSV.csv" --out "$RUNNER_TEMP/contracts.json"
           python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['counts'])" "$RUNNER_TEMP/contracts.json"
+
+      - name: Add California state and Inland Empire local bids
+        run: |
+          # Each state/local source fails on its own and is recorded in contracts.json.
+          # If this step itself fails, the SAM.gov data from the previous step is still published.
+          python3 scripts/state_local_bids.py --contracts "$RUNNER_TEMP/contracts.json" || echo "::warning::State and local bids step failed; publishing SAM.gov data only"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['counts']); print(d.get('sources'))" "$RUNNER_TEMP/contracts.json"
 
       - name: Publish contracts.json to the data branch
         env:
