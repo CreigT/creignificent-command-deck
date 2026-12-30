@@ -61,7 +61,7 @@
     root.hidden = true;
     root.innerHTML =
       '<div class="cb-head">' +
-        '<div class="cb-title"><span class="cb-page">PAGE 2</span><h1>Contract Board</h1><span class="cb-sub">Within 100 miles of Fontana, CA 92335</span></div>' +
+        '<div class="cb-title"><span class="cb-page">PAGE 2</span><div class="cb-heading"><h1>Contract Board</h1><span class="cb-sub">Within 100 miles of Fontana, CA 92335</span></div></div>' +
         '<div class="cb-head-right"><div class="pg-switch" id="cbSwitch" role="toolbar" aria-label="Pages"></div><div class="cb-status" id="cbStatus"></div></div>' +
       '</div>' +
       '<div class="cb-main">' +
@@ -213,11 +213,29 @@
   }
 
   function levelOf(it) {
-    return it.level === 'state' ? 'state' : (it.level === 'local' ? 'local' : 'federal');
+    var l = it.level, url = String(it.url || '');
+    var student = it._section === 'secondary' || it.opportunityType !== undefined;
+    if (student) {
+      var government = {
+        'USAJOBS': ['federal', 'https://www.usajobs.gov/'],
+        'CyberCorps SFS': ['federal', 'https://sfs.opm.gov/'],
+        'NICCS': ['federal', 'https://niccs.cisa.gov/'],
+        'CalCareers': ['state', 'https://www.calcareers.ca.gov/'],
+        'GovernmentJobs': ['local', 'https://www.governmentjobs.com/']
+      };
+      var g = it.source && Object.prototype.hasOwnProperty.call(government, it.source) ? government[it.source] : null;
+      return g && g[0] === l && url.indexOf(g[1]) === 0 ? l : 'program';
+    }
+    if (it.source === 'National Cyber League' || /^https:\/\/(?:www\.)?nationalcyberleague\.org\//.test(url)) return 'program';
+    if (l === 'state' || l === 'local') {
+      return !it.source || ['Cal eProcure', 'SB County ePro', 'SB County', 'Rialto', 'City of Rialto', 'Colton', 'City of Colton'].indexOf(it.source) !== -1 ? l : 'program';
+    }
+    if ((!it.source || it.source === 'SAM.gov') && /^https:\/\/sam\.gov\//.test(url) && (l === 'federal' || l === undefined)) return 'federal';
+    return 'program';
   }
   function levelLabel(it) {
     var l = levelOf(it);
-    return l === 'state' ? 'State' : (l === 'local' ? 'Local' : 'Federal');
+    return l === 'state' ? 'State' : (l === 'local' ? 'Local' : (l === 'federal' ? 'Federal' : 'Program'));
   }
   var LEVEL_RANK = { local: 0, state: 1, federal: 2 };
   /* Region tier: SoCal 0, California 1, elsewhere 2. Older federal AI rows have no
@@ -309,7 +327,7 @@
     if (it._section === 'secondary' && studentType(it)) {
       meta.appendChild(el('span', 'cb-badge cb-opportunity', studentType(it)));
     } else {
-      meta.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
+      if (levelOf(it) !== 'program') meta.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
     }
     var distance = distanceText(it);
     meta.appendChild(el('span', 'cb-badge cb-distance' + (it.remote === true ? ' cb-remote' : ''), distance));
@@ -365,7 +383,7 @@
     var lab = el('div', 'cb-d-label');
     lab.appendChild(el('span', 'cb-d-label-text', detailLabel));
     lab.appendChild(document.createTextNode(' '));
-    lab.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
+    if (levelOf(it) !== 'program') lab.appendChild(el('span', 'cb-badge cb-level cb-level-' + levelOf(it), levelLabel(it)));
     box.appendChild(lab);
     box.appendChild(el('div', 'cb-d-title', it.title));
     var grid = el('div', 'cb-d-grid');
@@ -587,6 +605,17 @@
       build();
       setInterval(function () { if (isOpen()) load(); }, REFRESH_MS);
       setInterval(function () { if (isOpen()) render(); }, 60 * 1000);
+    },
+    /* Business Operations uses the same visibility rules as this page. */
+    visible: function (d, sec) {
+      if (!d || !d[sec]) return [];
+      var now = Date.now();
+      return dedupe(d[sec].filter(function (it) {
+        if (!it) return false;
+        var t = Date.parse(it.deadline);
+        if (!isNaN(t) && t <= now) return false;
+        return allowed(it, sec);
+      }));
     },
     open: open, close: close, hide: hide, toggle: toggle, isOpen: isOpen, key: key,
     state: function () { return { open: isOpen(), sel: sel, count: items.length, loaded: state.loaded }; }

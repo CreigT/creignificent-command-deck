@@ -819,7 +819,7 @@ def parse_ncl(page, faq, now):
                              (' (' + lc.group(0) + ')' if lc else ''))
         title = 'NCL ' + s.group(1).title() + ' ' + s.group(2)
         item = make_item('ncl-' + s.group(1).lower() + '-' + s.group(2), title, 'National Cyber League',
-                         'Competition', NCL_URL, 'National Cyber League', 'federal', now,
+                         'Competition', NCL_URL, 'National Cyber League', 'program', now,
                          remote=remote, deadline=end_of_day(deadline), note='; '.join(notes))
         if item:
             out.append(item)
@@ -883,7 +883,7 @@ def collect(client_factory=Client, now=None):
     sources.extend([
         ('cybercorps', 'CyberCorps SFS', 'federal', lambda c, w: parse_sfs(c.get(SFS_URL), now)),
         ('niccs', 'CISA/NICCS', 'federal', lambda c, w: parse_cisa(c.get(NICCS_URL), now)),
-        ('ncl', 'NCL', 'federal', ncl),
+        ('ncl', 'NCL', 'program', ncl),
     ])
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         futures = [pool.submit(run, s) for s in sources]

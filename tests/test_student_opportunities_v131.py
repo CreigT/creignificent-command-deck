@@ -129,6 +129,8 @@ late = s.parse_ncl(ncl, faq, datetime.datetime(2027, 3, 28, tzinfo=datetime.time
 check('NCL late registration uses late deadline', len(late) == 1 and late[0]['deadline'].startswith('2027-03-30'), late)
 check('NCL closed registration is dropped', s.parse_ncl(ncl, faq, datetime.datetime(2027, 4, 2, tzinfo=datetime.timezone.utc)) == [])
 check('NCL is not assumed remote without evidence', s.parse_ncl(ncl, '', NOW) == [])
+check('NCL is published as a program, not a government level', len(comp) == 1 and comp[0]['level'] == 'program', comp)
+check('CyberCorps SFS publishes its federal level', len(sch) == 1 and sch[0]['level'] == 'federal', sch)
 
 cisa = ('<p>CISA Learning, CISA’s Learning Management System (LMS), offers no-cost online cybersecurity training.</p>'
         '<p>CISA Learning is available to federal staff and U.S. residents.</p>')

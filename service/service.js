@@ -404,11 +404,27 @@
   function cleanItem(x) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
     var url = str(x.url, 300);
-    var level = x.level === 'state' || x.level === 'local' ? x.level : 'federal';
+    var level = x.level === 'federal' || x.level === 'state' || x.level === 'local' ? x.level : 'program';
     var studentTypes = ['Internship', 'Entry-level', 'Training', 'Scholarship', 'Competition'];
     var student = studentTypes.indexOf(x.opportunityType) !== -1;
+    if (student) {
+      /* Only the published government sources can carry a government level. */
+      var government = {
+        'USAJOBS': ['federal', 'https://www.usajobs.gov/'],
+        'CyberCorps SFS': ['federal', 'https://sfs.opm.gov/'],
+        'NICCS': ['federal', 'https://niccs.cisa.gov/'],
+        'CalCareers': ['state', 'https://www.calcareers.ca.gov/'],
+        'GovernmentJobs': ['local', 'https://www.governmentjobs.com/']
+      };
+      var g = Object.prototype.hasOwnProperty.call(government, x.source) ? government[x.source] : null;
+      if (!g || g[0] !== x.level || url.indexOf(g[1]) !== 0) level = 'program';
+    } else if (x.level === undefined && (!x.source || x.source === 'SAM.gov') && /^https:\/\/sam\.gov\//.test(url)) {
+      level = 'federal'; /* older files contained only SAM.gov bids */
+    }
     if (x.opportunityType !== undefined) {
       if (!student || !STUDENT_URL.test(url)) return null;
+    } else if (level === 'program') {
+      if (!STATE_LOCAL_URL.test(url) && !/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
     } else if (level === 'federal') {
       if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
     } else if (!STATE_LOCAL_URL.test(url)) {
@@ -440,6 +456,7 @@
                  status: x.status === 'ok' ? 'ok' : 'unavailable' };
       if (x.group === 'students') {
         cleanSource.group = 'students';
+        if (x.id === 'ncl') cleanSource.level = 'program';
         if (x.reason === 'needs API key') cleanSource.reason = 'needs API key';
         if (x.warnings && typeof x.warnings.length === 'number' && x.warnings.length) cleanSource.warnings = ['Some requests did not complete'];
       }
