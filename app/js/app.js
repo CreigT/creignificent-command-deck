@@ -139,6 +139,7 @@
   var modal=$('modal'),modalMode='info';
   function showDialog(title,body,mode){
     modalMode=mode||'info';
+    $('modalBody').classList.toggle('bn-dialog',title==='Creignificent pulse'&&!!(window.BusinessNumbers&&BusinessNumbers.configured()));
     $('modalTitle').textContent=title;
     $('modalBody').textContent=body;
     var hint=modal.querySelector('.closehint');
@@ -684,7 +685,37 @@
         add(body,'div','today-big',new Intl.DateTimeFormat('en-US',{timeZone:tz,month:'long',day:'numeric',year:'numeric'}).format(now));
         add(body,'div','card-note','Calendar and tasks: Not connected');
         d.preview='Date · calendar not connected';
+      }else if(d.key==='pulse'&&window.BusinessNumbers&&BusinessNumbers.configured()){
+        var bn=BusinessNumbers.state(),badge=b.querySelector('.badge');
+        if(bn==='ok'){
+          var pulseItems=[['Leads','Qualified leads (this month)'],['Open quotes','Open quotes'],['Builds','Active builds'],['Revenue','Monthly revenue']];
+          var entered=0;
+          var pg=add(body,'div','bn-pulse');
+          pulseItems.forEach(function(p){
+            var v=BusinessNumbers.view(p[1]),row=add(pg,'div','bn-pulse-item');
+            if(v.state==='value')entered++;
+            row.setAttribute('data-metric',p[1]);
+            var line=add(row,'div','bn-pulse-line');
+            add(line,'span','bn-pulse-label',p[0]);
+            var val=add(line,'b',v.state==='value'?'':'bn-pulse-empty',v.text);
+            if(v.state==='value'&&v.text.length>11)val.classList.add('bn-long');
+            add(row,'div','bn-pulse-date',v.date||'');
+          });
+          badge.className=entered?'badge badge-live':'badge badge-off';
+          badge.textContent=entered?'SHEET':(pulseItems.some(function(p){return BusinessNumbers.view(p[1]).state==='empty';})?'NOT ENTERED':'CHECK SHEET');
+          d.preview='Business numbers';
+          body.classList.add('bn-pulse-body');
+        }else{
+          badge.className='badge badge-off';
+          badge.textContent=BusinessNumbers.statusText();
+          var emptyStats=add(body,'div','stats');
+          ['Leads','Open quotes','Builds'].forEach(function(lbl){var st=add(emptyStats,'div','stat');add(st,'b','','--');add(st,'span','',lbl)});
+          add(body,'div','pulse-note',BusinessNumbers.statusText());
+          d.preview=BusinessNumbers.statusText();
+          body.classList.remove('bn-pulse-body');
+        }
       }else if(d.key==='pulse'){
+        body.classList.remove('bn-pulse-body');
         setBadge(b,'off');
         var stats=add(body,'div','stats');
         ['Leads','Quotes due','Builds'].forEach(function(lbl){var s=add(stats,'div','stat');add(s,'b','','--');add(s,'span','',lbl)});
@@ -707,7 +738,12 @@
     }
     if(d.key==='x')return 'Not connected. Showing the latest @CryptoMentionss post needs an X API login, and no key is stored on this TV.';
     if(d.key==='today')return 'Shows today\'s date. Calendar events and tasks are not connected.';
-    if(d.key==='pulse')return 'Not connected. Leads, quotes and builds are private business numbers, and no live source is linked.';
+    if(d.key==='pulse'){
+      if(window.BusinessNumbers&&BusinessNumbers.configured()){
+        return BusinessNumbers.state()==='ok'?BusinessNumbers.description():BusinessNumbers.statusText()+'\n\n'+BusinessNumbers.note();
+      }
+      return 'Not connected. Leads, quotes and builds are private business numbers, and no live source is linked.';
+    }
     return '';
   }
 
@@ -770,6 +806,11 @@
   if(window.PageSwitch)PageSwitch.init({focusTile:focusTile,currentFocus:function(){return current},contractsButton:cbEntry,bizopsButton:boEntry});
   if(window.ContractBoard)ContractBoard.init({svcRequest:svcRequest,inTizenBrew:inTizenBrew,onClose:function(){if(window.PageSwitch)PageSwitch.focusReturn();else if(current)current.focus({preventScroll:true});}});
   if(window.BusinessOps)BusinessOps.init({svcRequest:svcRequest,inTizenBrew:inTizenBrew,buildSwitch:function(bar,page){if(window.PageSwitch)PageSwitch.buildSwitch(bar,page)},refreshSwitch:function(){if(window.PageSwitch)PageSwitch.refreshSwitch()},focusSwitch:function(p){if(window.PageSwitch)PageSwitch.focusSwitch(p)},switchKey:function(p,e,d,o){return window.PageSwitch?PageSwitch.switchKey(p,e,d,o):false},onClose:function(){if(window.PageSwitch)PageSwitch.focusReturn();else if(current)current.focus({preventScroll:true});}});
+
+  if(window.BusinessNumbers){
+    BusinessNumbers.subscribe(function(){renderCards();});
+    BusinessNumbers.init({svcRequest:svcRequest,inTizenBrew:inTizenBrew});
+  }
 
   // Start on Disney+, matching the approved mockup.
   focusTile(rows[2][4]);
