@@ -1,5 +1,5 @@
 /*
- * CREIGNIFICENT Command Deck helper service (v1.0.4).
+ * CREIGNIFICENT Command Deck helper service (v1.1.0).
  *
  * TizenBrew starts this file, because package.json names it in "serviceFile",
  * inside its own background Node.js service when the module is opened.
@@ -13,6 +13,7 @@
  *   GET /live                 -> live weather (Fontana, CA), the latest Terrence
  *                                AI Hub uploads, and CISA advisories, fetched by
  *                                this service from public, keyless sources
+ *   GET /contracts            -> Contract Board data (filtered SAM.gov opportunities)
  *   GET /return               -> status of "return to the deck" (diagnostics)
  *
  * Lock-down:
@@ -37,7 +38,7 @@
   var https = require('https');
   var urlLib = require('url');
 
-  var VERSION = '1.0.4';
+  var VERSION = '1.1.0';
   var PORT = 18103;
   var TV_API = { host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' };
   var ORIGINS = ['http://127.0.0.1:8081', 'http://localhost:8081'];
@@ -257,7 +258,7 @@
       var u = urlLib.parse(target);
       var lib = u.protocol === 'https:' ? https : http;
       var req = lib.get({ protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.path,
-                          headers: { 'User-Agent': 'CREIGNIFICENT-Command-Deck/1.0.4', 'Accept': '*/*' } }, function (r) {
+                          headers: { 'User-Agent': 'CREIGNIFICENT-Command-Deck/1.1.0', 'Accept': '*/*' } }, function (r) {
         if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location && redirects < 3) {
           finished = true;
           if (timer) clearTimeout(timer);
@@ -376,6 +377,87 @@
       if (s.busy || !s.triedAt || age >= LIVE_TTL_MS || (s.error && age >= 60 * 1000)) { pending++; refreshSource(names[i], fin); }
     }
     pending++; fin();
+  }
+
+  /* ======================= Contract Board data (v1.1.0) =======================
+   * GET /contracts returns the small public JSON file that the repository's
+   * daily workflow builds from SAM.gov's Contract Opportunities CSV extract and
+   * publishes on the "data" branch. The TV never downloads the 200 MB CSV.
+   * Cached for 3 hours. If a refresh fails, the last good copy is returned
+   * marked stale. If the file has not been published (HTTP 404), the answer is
+   * ok:false with error "not-published". Nothing is invented. */
+  var CONTRACTS_URL = 'https://raw.githubusercontent.com/CreigT/creignificent-command-deck/data/contracts.json';
+  var CONTRACTS_TTL_MS = 3 * 60 * 60 * 1000;
+  var CONTRACTS_MAX_BYTES = 400000;
+  try {
+    var tc = process.env.COMMAND_DECK_TEST_SOURCES ? JSON.parse(process.env.COMMAND_DECK_TEST_SOURCES) : null;
+    if (tc && typeof tc.contracts === 'string' && /^http:\/\/127\.0\.0\.1:\d+\//.test(tc.contracts)) CONTRACTS_URL = tc.contracts;
+    if (tc && tc.contractsTtlMs > 0) CONTRACTS_TTL_MS = tc.contractsTtlMs;
+  } catch (eTc) {}
+
+  var contracts = { data: null, fetchedAt: 0, triedAt: 0, error: '', busy: false, waiters: [] };
+
+  function str(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
+  function cleanItem(x) {
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.title !== 'string') return null;
+    var url = str(x.url, 200);
+    if (!/^https:\/\/sam\.gov\//.test(url)) url = 'https://sam.gov/opp/' + encodeURIComponent(x.id) + '/view';
+    return { id: str(x.id, 40), title: str(x.title, 180), agency: str(x.agency, 80), department: str(x.department, 80),
+             setAside: str(x.setAside, 120), city: str(x.city, 60), state: str(x.state, 4), deadline: str(x.deadline, 32),
+             type: str(x.type, 40), naics: str(x.naics, 8), psc: str(x.psc, 6), url: url };
+  }
+  function cleanList(a, max) {
+    var out = [], i, c;
+    if (!a || typeof a.length !== 'number') return out;
+    for (i = 0; i < a.length && out.length < max; i++) { c = cleanItem(a[i]); if (c) out.push(c); }
+    return out;
+  }
+  function parseContracts(text) {
+    var j = JSON.parse(text);
+    if (!j || j.schema !== 1 || typeof j.generatedAt !== 'string' || isNaN(Date.parse(j.generatedAt))) throw new Error('bad-contracts');
+    var p = cleanList(j.primary, 40), s = cleanList(j.secondary, 12);
+    if (!j.primary || typeof j.primary.length !== 'number' || !j.secondary || typeof j.secondary.length !== 'number') throw new Error('bad-contracts');
+    var counts = j.counts && typeof j.counts === 'object' ? j.counts : {};
+    return { generatedAt: j.generatedAt, source: str(j.source, 100) || 'SAM.gov',
+             counts: { primary: p.length, secondaryShown: s.length,
+                       secondaryTotal: typeof counts.secondaryTotal === 'number' ? counts.secondaryTotal : s.length,
+                       janitorialNationwide: typeof counts.janitorialNationwide === 'number' ? counts.janitorialNationwide : null },
+             primary: p, secondary: s };
+  }
+
+  function refreshContracts(done) {
+    var s = contracts;
+    s.waiters.push(done);
+    if (s.busy) return;
+    s.busy = true;
+    s.triedAt = Date.now();
+    /* Ask for a fresh copy: raw.githubusercontent.com caches for about 5 minutes. */
+    var sep = CONTRACTS_URL.indexOf('?') === -1 ? '?' : '&';
+    fetchText(CONTRACTS_URL + sep + 't=' + Math.floor(Date.now() / 60000), function (err, text) {
+      if (!err && text.length > CONTRACTS_MAX_BYTES) err = new Error('too-large');
+      if (!err) {
+        try { s.data = parseContracts(text); s.fetchedAt = Date.now(); s.error = ''; }
+        catch (e) { err = e; }
+      }
+      if (err) s.error = err && err.message ? String(err.message).slice(0, 40) : errText(err);
+      s.busy = false;
+      var w = s.waiters; s.waiters = [];
+      for (var i = 0; i < w.length; i++) { try { w[i](); } catch (e2) {} }
+    });
+  }
+
+  function getContracts(done) {
+    var s = contracts;
+    function fin() {
+      var fresh = s.data && (Date.now() - s.fetchedAt) < CONTRACTS_TTL_MS && !s.error;
+      var err = s.error || '';
+      if (!s.data && err === 'http-404') err = 'not-published';
+      done({ ok: !!s.data, stale: !!s.data && !fresh, fetchedAt: s.fetchedAt || null, error: err,
+             service: VERSION, now: Date.now(), ttlMs: CONTRACTS_TTL_MS, data: s.data });
+    }
+    var age = Date.now() - (s.error ? s.triedAt : s.fetchedAt);
+    if (s.busy || !s.triedAt || age >= CONTRACTS_TTL_MS || (s.error && age >= 60 * 1000)) refreshContracts(fin);
+    else fin();
   }
 
   /* ======================= Return to the deck (v1.0.4) =======================
@@ -574,6 +656,9 @@
     }
     if (q.pathname === '/live') {
       return getLive(function (body) { send(req, res, 200, body); });
+    }
+    if (q.pathname === '/contracts') {
+      return getContracts(function (body) { send(req, res, 200, body); });
     }
     if (q.pathname === '/return') {
       returnStatus.supported = hasTizen();

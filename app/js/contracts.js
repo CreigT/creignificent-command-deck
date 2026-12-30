@@ -1,0 +1,293 @@
+/* Contract Board, page 2 of the CREIGNIFICENT Command Deck (v1.1.0).
+ *
+ * Shows open federal contract opportunities from SAM.gov: janitorial work in
+ * Southern California, and a short list of AI and cybersecurity work. The data
+ * comes from the helper service (GET /contracts on 127.0.0.1:18103), which
+ * reads a small public JSON file built once a day from SAM.gov's daily CSV.
+ * QR codes are drawn on the TV by the vendored qrcode-generator library.
+ * Nothing here is made up: if there is no data, the page says so.
+ * ES5 on purpose (Tizen 5.5 browser). */
+(function () {
+  'use strict';
+
+  var root = null, hooks = null;
+  var state = { loaded: false, resp: null, err: '' };
+  var items = [], sel = 0, section = 'primary';
+  var REFRESH_MS = 30 * 60 * 1000;
+  var OLD_DATA_MS = 48 * 60 * 60 * 1000;
+  var DAY = 24 * 60 * 60 * 1000;
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function ptParts(ms, opts) {
+    var p = {};
+    opts.timeZone = 'America/Los_Angeles';
+    try {
+      new Intl.DateTimeFormat('en-US', opts).formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+    } catch (e) {
+      var d = new Date(ms);
+      p = { month: 'short', day: String(d.getDate()), year: String(d.getFullYear()), hour: String(d.getHours() % 12 || 12), minute: pad(d.getMinutes()), dayPeriod: d.getHours() < 12 ? 'AM' : 'PM' };
+    }
+    return p;
+  }
+  function ptDateTime(ms) {
+    if (!ms) return '';
+    var p = ptParts(ms, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+    return p.month + ' ' + p.day + ', ' + p.year + ', ' + p.hour + ':' + p.minute + ' ' + p.dayPeriod + ' PT';
+  }
+  function ptShort(ms) {
+    var p = ptParts(ms, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+    return p.month + ' ' + p.day + ', ' + p.hour + ':' + p.minute + ' ' + p.dayPeriod;
+  }
+
+  function qrSvg(text) {
+    try {
+      if (typeof window.qrcode !== 'function') return '';
+      var q = window.qrcode(0, 'M');
+      q.addData(text);
+      q.make();
+      return q.createSvgTag({ scalable: true, margin: 4 });
+    } catch (e) { return ''; }
+  }
+
+  function build() {
+    if (root) return;
+    root = el('div', 'cb');
+    root.id = 'contractBoard';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-label', 'Contract Board');
+    root.hidden = true;
+    root.innerHTML =
+      '<div class="cb-head">' +
+        '<div class="cb-title"><span class="cb-page">PAGE 2</span><h1>Contract Board</h1><span class="cb-sub">Open federal opportunities from SAM.gov</span></div>' +
+        '<div class="cb-status" id="cbStatus"></div>' +
+      '</div>' +
+      '<div class="cb-main">' +
+        '<div class="cb-lists">' +
+          '<div class="cb-sec" id="cbPrimarySec"><div class="cb-sec-title" id="cbPrimaryTitle"></div><div class="cb-list" id="cbPrimary"></div></div>' +
+          '<div class="cb-sec" id="cbSecondarySec"><div class="cb-sec-title" id="cbSecondaryTitle"></div><div class="cb-list" id="cbSecondary"></div></div>' +
+        '</div>' +
+        '<div class="cb-detail" id="cbDetail"></div>' +
+      '</div>' +
+      '<div class="cb-foot"><div>Sponsored by <strong>CREIGNIFICENT LLC</strong></div>' +
+        '<div class="cb-hint">Up / Down to choose <span>&middot;</span> Left / Right to switch list <span>&middot;</span> Back or Blue key to return to the deck</div></div>';
+    document.getElementById('stage').appendChild(root);
+  }
+
+  function daysInfo(deadline) {
+    var t = Date.parse(deadline);
+    if (isNaN(t)) return { text: 'Deadline not listed', urgent: false, t: 0 };
+    var left = t - Date.now();
+    if (left <= 0) return { text: 'Closed', urgent: false, t: t, closed: true };
+    var days = Math.floor(left / DAY);
+    var text = days === 0 ? 'Due today' : (days === 1 ? '1 day left' : days + ' days left');
+    return { text: text, urgent: left < 3 * DAY, t: t };
+  }
+
+  function data() { return state.resp && state.resp.ok && state.resp.data ? state.resp.data : null; }
+
+  function statusText() {
+    var r = state.resp, d = data();
+    if (!hooks.inTizenBrew()) return { text: 'Contract data needs the TizenBrew helper', cls: 'bad' };
+    if (!state.loaded) return { text: 'Loading contract data\u2026', cls: '' };
+    if (!d) {
+      if (r && r.error === 'not-published') return { text: 'Contract data not published yet', cls: 'bad' };
+      return { text: 'Contract data unavailable \u00b7 offline \u00b7 retrying', cls: 'bad' };
+    }
+    var gen = Date.parse(d.generatedAt);
+    var old = Date.now() - gen > OLD_DATA_MS;
+    var s = 'Updated ' + ptDateTime(gen) + ' from SAM.gov';
+    if (r.stale) return { text: s + ' \u00b7 offline, showing last download', cls: 'warn' };
+    if (old) return { text: s + ' \u00b7 older than 2 days', cls: 'warn' };
+    return { text: s, cls: 'ok' };
+  }
+
+  function row(it, idx) {
+    var di = daysInfo(it.deadline);
+    var r = el('div', 'cb-row');
+    r._idx = idx;
+    var top = el('div', 'cb-row-top');
+    top.appendChild(el('div', 'cb-row-title', it.title));
+    var dl = el('div', 'cb-days' + (di.urgent ? ' urgent' : ''), di.text);
+    top.appendChild(dl);
+    r.appendChild(top);
+    var meta = el('div', 'cb-row-meta');
+    [it.agency, it.setAside, it.city + (it.state ? ', ' + it.state : ''), di.t ? 'Due ' + ptShort(di.t) + ' PT' : '', it.type].forEach(function (x) {
+      if (x) meta.appendChild(el('span', '', x));
+    });
+    r.appendChild(meta);
+    return r;
+  }
+
+  function renderList(box, titleEl, list, label, offset) {
+    clear(box);
+    titleEl.textContent = label + ' \u00b7 ' + list.length;
+    if (!list.length) {
+      box.appendChild(el('div', 'cb-empty', 'None open right now'));
+      return;
+    }
+    list.forEach(function (it, i) { box.appendChild(row(it, offset + i)); });
+  }
+
+  function renderDetail() {
+    var box = document.getElementById('cbDetail');
+    clear(box);
+    var d = data();
+    if (!d) {
+      var st = statusText();
+      box.appendChild(el('div', 'cb-detail-empty', state.loaded || !hooks.inTizenBrew() ? st.text : 'Loading\u2026'));
+      return;
+    }
+    if (!items.length) {
+      box.appendChild(el('div', 'cb-detail-empty', 'No open opportunities match the filters right now.'));
+      return;
+    }
+    if (sel >= items.length) sel = items.length - 1;
+    var it = items[sel], di = daysInfo(it.deadline);
+    box.appendChild(el('div', 'cb-d-label', it._section === 'primary' ? 'Southern California janitorial' : 'AI and cybersecurity'));
+    box.appendChild(el('div', 'cb-d-title', it.title));
+    var grid = el('div', 'cb-d-grid');
+    function kv(k, v, cls) { var w = el('div', 'cb-kv'); w.appendChild(el('div', 'cb-k', k)); w.appendChild(el('div', 'cb-v' + (cls ? ' ' + cls : ''), v || 'Not listed')); grid.appendChild(w); }
+    kv('Agency', it.agency);
+    kv('Set-aside', it.setAside);
+    kv('Place', it.city + (it.state ? ', ' + it.state : ''));
+    kv('Notice type', it.type);
+    kv('Response deadline', di.t ? ptDateTime(di.t) : '', di.urgent ? 'urgent' : '');
+    kv('Time left', di.text, di.urgent ? 'urgent' : '');
+    box.appendChild(grid);
+    var q = el('div', 'cb-qr');
+    var svg = qrSvg(it.url);
+    if (svg) { q.innerHTML = svg; q.setAttribute('aria-label', 'QR code for the SAM.gov notice'); }
+    else q.appendChild(el('div', 'cb-detail-empty', 'QR code unavailable'));
+    box.appendChild(q);
+    box.appendChild(el('div', 'cb-qr-note', 'Scan to open this notice on SAM.gov'));
+    box.appendChild(el('div', 'cb-url', it.url));
+  }
+
+  function markSelected() {
+    var rows = root.querySelectorAll('.cb-row'), i, r;
+    for (i = 0; i < rows.length; i++) {
+      r = rows[i];
+      r.classList.toggle('selected', r._idx === sel);
+      if (r._idx === sel) {
+        var list = r.parentNode, top = r.offsetTop - list.offsetTop;
+        if (top < list.scrollTop) list.scrollTop = top;
+        else if (top + r.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + r.offsetHeight - list.clientHeight;
+      }
+    }
+  }
+
+  function render() {
+    build();
+    var d = data();
+    var st = statusText();
+    var s = document.getElementById('cbStatus');
+    s.textContent = st.text;
+    s.className = 'cb-status ' + st.cls;
+    var p = [], q = [];
+    items = [];
+    if (d) {
+      var now = Date.now();
+      function keep(list, sec) {
+        var out = [];
+        list.forEach(function (it) {
+          var t = Date.parse(it.deadline);
+          if (!isNaN(t) && t <= now) return; /* deadline passed since the file was built */
+          var c = {}, k;
+          for (k in it) if (Object.prototype.hasOwnProperty.call(it, k)) c[k] = it[k];
+          c._section = sec;
+          out.push(c);
+        });
+        out.sort(function (a, b) { return Date.parse(a.deadline) - Date.parse(b.deadline); });
+        return out;
+      }
+      p = keep(d.primary || [], 'primary');
+      q = keep(d.secondary || [], 'secondary');
+      items = p.concat(q);
+    }
+    var pl = document.getElementById('cbPrimary'), sl = document.getElementById('cbSecondary');
+    if (!d) {
+      clear(pl); clear(sl);
+      document.getElementById('cbPrimaryTitle').textContent = 'Southern California janitorial';
+      document.getElementById('cbSecondaryTitle').textContent = 'AI and cybersecurity';
+      pl.appendChild(el('div', 'cb-empty', st.text));
+    } else {
+      renderList(pl, document.getElementById('cbPrimaryTitle'), p, 'Southern California janitorial', 0);
+      renderList(sl, document.getElementById('cbSecondaryTitle'), q, 'AI and cybersecurity, nationwide', p.length);
+      if (d.counts && typeof d.counts.janitorialNationwide === 'number') {
+        document.getElementById('cbPrimaryTitle').textContent += ' \u00b7 ' + d.counts.janitorialNationwide + ' open janitorial nationwide';
+      }
+    }
+    if (sel >= items.length) sel = Math.max(0, items.length - 1);
+    markSelected();
+    renderDetail();
+  }
+
+  function load() {
+    if (!hooks.inTizenBrew()) { state.loaded = true; state.resp = null; render(); return; }
+    hooks.svcRequest('/contracts', function (err, status, j) {
+      state.loaded = true;
+      if (!err && status === 200 && j) { state.resp = j; state.err = ''; }
+      else { state.resp = null; state.err = err || String(status); }
+      render();
+    });
+  }
+
+  function isOpen() { return !!root && !root.hidden; }
+  function open() {
+    build();
+    root.hidden = false;
+    render();
+    load();
+  }
+  function close() {
+    if (root) root.hidden = true;
+    if (hooks && hooks.onClose) hooks.onClose();
+  }
+  function toggle() { if (isOpen()) close(); else open(); }
+
+  function moveSel(step) {
+    if (!items.length) return;
+    sel = Math.max(0, Math.min(items.length - 1, sel + step));
+    markSelected();
+    renderDetail();
+  }
+  function switchSection(toSecondary) {
+    if (!items.length) return;
+    var i;
+    if (toSecondary) {
+      for (i = 0; i < items.length; i++) if (items[i]._section === 'secondary') { sel = i; break; }
+    } else {
+      for (i = items.length - 1; i >= 0; i--) if (items[i]._section === 'primary') { sel = i; break; }
+    }
+    markSelected();
+    renderDetail();
+  }
+
+  function key(e) {
+    var k = e.key, code = e.keyCode;
+    var dirs = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+    var dir = dirs[k] || ({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' })[code];
+    var back = k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'Back' || k === 'GoBack' || code === 10009 || code === 27;
+    var blue = code === 406 || k === 'ColorF3Blue';
+    e.preventDefault();
+    if (back || blue) { close(); return; }
+    if (dir === 'up') moveSel(-1);
+    else if (dir === 'down') moveSel(1);
+    else if (dir === 'right') switchSection(true);
+    else if (dir === 'left') switchSection(false);
+  }
+
+  window.ContractBoard = {
+    init: function (h) {
+      hooks = h;
+      build();
+      setInterval(function () { if (isOpen()) load(); }, REFRESH_MS);
+      setInterval(function () { if (isOpen()) render(); }, 60 * 1000);
+    },
+    open: open, close: close, toggle: toggle, isOpen: isOpen, key: key,
+    state: function () { return { open: isOpen(), sel: sel, count: items.length, loaded: state.loaded }; }
+  };
+})();

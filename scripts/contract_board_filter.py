@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""
+Contract Board filter for the CREIGNIFICENT Command Deck.
+
+Reads SAM.gov's public daily Contract Opportunities CSV extract (no key needed)
+and writes a small JSON file with the open opportunities that matter to
+CREIGNIFICENT LLC:
+
+  primary    janitorial / custodial work (NAICS 561720, or PSC S201, or
+             NAICS 561790 / 561210 with a cleaning word in the title) whose
+             place of performance is in Southern California
+  secondary  AI and cybersecurity work (NAICS 541511, 541512, 541519, 541690,
+             or an IT/telecom NAICS with a cyber or AI word in the title),
+             nationwide, kept short
+
+Only notices that are active, are not award notices or justifications, and have
+a response deadline in the future are kept. Repeat postings of the same
+solicitation are merged, keeping the newest posting.
+
+Usage:
+  python3 scripts/contract_board_filter.py --csv ContractOpportunitiesFullCSV.csv --out contracts.json
+  python3 scripts/contract_board_filter.py --download --out contracts.json
+
+Python 3.7+ standard library only. Nothing is invented: every field comes from
+the CSV row. Contact names, emails and phone numbers in the CSV are not copied.
+"""
+import argparse
+import csv
+import datetime
+import io
+import json
+import os
+import re
+import sys
+import urllib.request
+
+SOURCE_URL = ('https://sam.gov/api/prod/fileextractservices/v1/api/download/'
+              'Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv')
+SCHEMA = 1
+
+OPEN_TYPES_EXCLUDED = {
+    'Award Notice', 'Justification', 'Justification and Approval (J&A)',
+    'Sale of Surplus Property',
+}
+
+JANITOR_NAICS = {'561720'}
+JANITOR_WORDS = re.compile(r'janitor|custodial|cleaning|housekeep', re.I)
+AI_NAICS = {'541511', '541512', '541519', '541690'}
+AI_WORDS = re.compile(
+    r'cyber ?security|cybersecurity|\bcyber\b|artificial intelligence|machine learning|'
+    r'information security|penetration test|vulnerabilit|security operations|zero trust', re.I)
+AI_WORDS_TITLE = re.compile(
+    r'cyber ?security|cybersecurity|\bcyber\b|artificial intelligence|machine learning|'
+    r'information security|penetration test|vulnerabilit|security operations|zero trust|\bAI\b', re.I)
+AI_OTHER_NAICS_PREFIX = ('5178', '5182', '5415', '6114')
+
+# Southern California: Los Angeles, Orange, Riverside, San Bernardino, San Diego,
+# Ventura, Imperial, Kern and Santa Barbara counties, by ZIP code.
+SOCAL_ZIP3 = set(
+    ['900', '901', '902', '903', '904', '905', '906', '907', '908'] +       # Los Angeles
+    [str(z) for z in range(910, 919)] +                                     # Los Angeles
+    ['919', '920', '921'] +                                                 # San Diego
+    ['922', '923', '924', '925'] +                                          # Riverside, San Bernardino, Imperial
+    ['926', '927', '928'] +                                                 # Orange
+    ['930', '931'] +                                                        # Ventura, Santa Barbara
+    ['932', '933'] +                                                        # Kern (932 also Tulare/Kings, see below)
+    ['935']                                                                 # Kern, north Los Angeles, San Bernardino
+)
+# Some 922xx, 932xx and 935xx ZIP codes are just outside the nine counties
+# (Tulare and Kings counties to the north, Inyo and Mono counties to the east).
+NOT_SOCAL_ZIP = {
+    # Tulare and Kings counties
+    '93201', '93202', '93203', '93204', '93207', '93208', '93210', '93212', '93216', '93218',
+    '93219', '93220', '93221', '93223', '93224', '93226', '93230', '93232', '93234', '93235',
+    '93237', '93238', '93239', '93241', '93242', '93243', '93244', '93245', '93247', '93249',
+    '93250', '93251', '93256', '93257', '93258', '93260', '93261', '93262', '93263', '93265',
+    '93266', '93267', '93268', '93270', '93271', '93272', '93274', '93275', '93277', '93278',
+    '93279', '93280', '93282', '93283', '93285', '93286', '93287', '93290', '93291', '93292',
+    # Inyo and Mono counties
+    '93512', '93513', '93514', '93515', '93517', '93522', '93526', '93527', '93529', '93541',
+    '93545', '93546', '93549',
+}
+
+SOCAL_PLACES = re.compile(
+    r'\b(Los Angeles|Long Beach|Santa Monica|Pasadena|Glendale|Burbank|Torrance|Inglewood|'
+    r'Pomona|Lancaster|Palmdale|Santa Clarita|Valencia|Van Nuys|San Pedro|El Segundo|'
+    r'Whittier|Downey|Norwalk|Lakewood|Carson|Compton|West Covina|El Monte|Azusa|'
+    r'Anaheim|Santa Ana|Irvine|Orange County|Huntington Beach|Fullerton|Costa Mesa|'
+    r'Newport Beach|Garden Grove|Seal Beach|Los Alamitos|Tustin|'
+    r'Riverside|Moreno Valley|Corona|Temecula|Murrieta|Palm Springs|Indio|March ARB|'
+    r'March Air Reserve|San Bernardino|Fontana|Ontario, C|Rancho Cucamonga|Rialto|Redlands|'
+    r'Victorville|Barstow|Twentynine Palms|29 Palms|Loma Linda|'
+    r'San Diego|Chula Vista|Oceanside|Escondido|Carlsbad|Coronado|Camp Pendleton|San Clemente|'
+    r'Ventura|Oxnard|Camarillo|Thousand Oaks|Simi Valley|Port Hueneme|Point Mugu|Fillmore|'
+    r'Santa Barbara|Santa Maria|Lompoc|Vandenberg|'
+    r'El Centro|Imperial County|Bakersfield|Edwards AFB|Edwards Air Force|China Lake|'
+    r'Southern California)\b', re.I)
+OTHER_CA_PLACES = re.compile(
+    r'\b(Sacramento|San Francisco|Oakland|San Jose|Alameda|Fresno|Stockton|Mather|Travis|'
+    r'Northern California|Bay Area|Eureka|Redding|Monterey|Santa Cruz|Palo Alto|Concord,|'
+    r'Vallejo|Mare Island|Beale|San Luis Obispo|Modesto|Merced|Visalia|Chico)\b', re.I)
+
+
+def parse_deadline(s):
+    s = (s or '').strip()
+    if not s:
+        return None
+    try:
+        d = datetime.datetime.fromisoformat(s.replace('Z', '+00:00'))
+    except ValueError:
+        try:
+            d = datetime.datetime.strptime(s[:10], '%Y-%m-%d')
+        except ValueError:
+            return None
+    if d.tzinfo is None:
+        # A date or time without a zone: treat as Pacific time, the end of that day
+        # if only a date was given.
+        if len(s) <= 10:
+            d = d.replace(hour=23, minute=59)
+        d = d.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=-8)))
+    return d
+
+
+def zip5(z):
+    z = re.sub(r'[^0-9]', '', z or '')
+    return z[:5] if len(z) >= 5 else ''
+
+
+def socal_location(row):
+    """Return (is_socal, how) for a row."""
+    pop_state = (row.get('PopState') or '').strip().upper()
+    pop_zip = zip5(row.get('PopZip'))
+    pop_city = (row.get('PopCity') or '').strip()
+    office_state = (row.get('State') or '').strip().upper()
+    text = (row.get('Title') or '') + ' ' + (row.get('Description') or '')
+
+    if pop_state and pop_state != 'CA':
+        return False, 'pop-other-state'
+    if pop_zip:
+        if pop_zip[:3] in SOCAL_ZIP3 and pop_zip not in NOT_SOCAL_ZIP:
+            return True, 'pop-zip'
+        if pop_state == 'CA':
+            return False, 'pop-zip-outside-socal'
+    if pop_city and SOCAL_PLACES.search(pop_city):
+        return True, 'pop-city'
+    if pop_state == 'CA' and pop_city:
+        return False, 'pop-city-outside-socal'
+    # No usable place of performance: look at the title and description.
+    if SOCAL_PLACES.search(text) and not OTHER_CA_PLACES.search(row.get('Title') or ''):
+        return True, 'text-place'
+    if not pop_state and not pop_zip and office_state == 'CA' and SOCAL_PLACES.search(text):
+        return True, 'office-ca-text'
+    return False, 'no-socal-evidence'
+
+
+def is_janitorial(row):
+    naics = (row.get('NaicsCode') or '').strip()
+    psc = (row.get('ClassificationCode') or '').strip().upper()
+    title = row.get('Title') or ''
+    if naics in JANITOR_NAICS or psc == 'S201':
+        return True
+    if naics in ('561790', '561210') and JANITOR_WORDS.search(title):
+        return True
+    return False
+
+
+def is_ai_cyber(row):
+    naics = (row.get('NaicsCode') or '').strip()
+    title = row.get('Title') or ''
+    if naics in AI_NAICS:
+        return bool(AI_WORDS_TITLE.search(title))
+    if naics.startswith(AI_OTHER_NAICS_PREFIX) and AI_WORDS.search(title):
+        return True
+    return False
+
+
+def clean(s, n):
+    s = re.sub(r'\s+', ' ', (s or '')).strip()
+    return s[:n]
+
+
+def agency_of(row):
+    sub = clean(row.get('Sub-Tier'), 80)
+    dept = clean(row.get('Department/Ind.Agency'), 80)
+    return sub or dept, dept
+
+
+def city_of(row, how):
+    city = clean(row.get('PopCity'), 40)
+    if city:
+        return city.title() if city.isupper() else city
+    z = zip5(row.get('PopZip'))
+    if z:
+        return 'ZIP ' + z
+    if how in ('text-place', 'office-ca-text'):
+        m = SOCAL_PLACES.search((row.get('Title') or '') + ' ' + (row.get('Description') or ''))
+        if m:
+            return m.group(1).rstrip(',').replace(', C', '') + ' (from notice text)'
+    return 'Not listed'
+
+
+def item_of(row, deadline, how=''):
+    agency, dept = agency_of(row)
+    nid = clean(row.get('NoticeId'), 40)
+    link = clean(row.get('Link'), 200)
+    if not re.match(r'^https://sam\.gov/', link):
+        link = 'https://sam.gov/opp/' + nid + '/view'
+    setaside = clean(row.get('SetASide'), 120)
+    return {
+        'id': nid,
+        'sol': clean(row.get('Sol#'), 60),
+        'title': clean(row.get('Title'), 180),
+        'agency': agency,
+        'department': dept,
+        'office': clean(row.get('Office'), 80),
+        'setAside': setaside if setaside and setaside.lower() != 'no set aside used' else 'No set-aside',
+        'city': city_of(row, how),
+        'state': clean(row.get('PopState'), 4).upper(),
+        'deadline': deadline.isoformat(),
+        'type': clean(row.get('Type'), 40),
+        'naics': clean(row.get('NaicsCode'), 8),
+        'psc': clean(row.get('ClassificationCode'), 6),
+        'posted': clean(row.get('PostedDate'), 25),
+        'url': link,
+    }
+
+
+def dedupe(items):
+    best = {}
+    for it in items:
+        key = it['sol'].upper() if it['sol'] else it['id']
+        cur = best.get(key)
+        if cur is None or it['posted'] > cur['posted']:
+            best[key] = it
+    out = list(best.values())
+    out.sort(key=lambda x: (x['deadline'], x['title']))
+    return out
+
+
+def build(rows, now, secondary_limit=8):
+    stats = {'rows': 0, 'openRows': 0, 'janitorialNationwide': 0, 'primaryBeforeDedupe': 0,
+             'aiCandidates': 0, 'primaryBeforeDedupe': 0}
+    primary, secondary = [], []
+    for row in rows:
+        stats['rows'] += 1
+        if (row.get('Active') or 'Yes').strip().lower() not in ('yes', 'y', 'true', '1'):
+            continue
+        if (row.get('Type') or '').strip() in OPEN_TYPES_EXCLUDED:
+            continue
+        dl = parse_deadline(row.get('ResponseDeadLine'))
+        if dl is None or dl <= now:
+            continue
+        stats['openRows'] += 1
+        if is_janitorial(row):
+            stats['janitorialNationwide'] += 1
+            ok, how = socal_location(row)
+            if ok:
+                stats['primaryBeforeDedupe'] += 1
+                primary.append(item_of(row, dl, how))
+        if is_ai_cyber(row):
+            stats['aiCandidates'] += 1
+            secondary.append(item_of(row, dl))
+    primary = dedupe(primary)
+    secondary_all = dedupe(secondary)
+    secondary = secondary_all[:secondary_limit]
+    stats['secondaryAfterDedupe'] = len(secondary_all)
+    return primary, secondary, stats
+
+
+def download(dest):
+    req = urllib.request.Request(SOURCE_URL, headers={'User-Agent': 'CREIGNIFICENT-Command-Deck-ContractBoard/1.0'})
+    with urllib.request.urlopen(req, timeout=600) as r, open(dest, 'wb') as f:
+        while True:
+            chunk = r.read(1 << 20)
+            if not chunk:
+                break
+            f.write(chunk)
+    return dest
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--csv', help='path to a downloaded ContractOpportunitiesFullCSV.csv')
+    ap.add_argument('--download', action='store_true', help='download the CSV from SAM.gov first')
+    ap.add_argument('--out', default='contracts.json', help='output JSON file')
+    ap.add_argument('--now', help='override the current time (ISO), for tests')
+    ap.add_argument('--secondary-limit', type=int, default=8)
+    a = ap.parse_args()
+
+    csv_path = a.csv
+    if a.download:
+        csv_path = csv_path or 'ContractOpportunitiesFullCSV.csv'
+        print('Downloading', SOURCE_URL, file=sys.stderr)
+        download(csv_path)
+    if not csv_path or not os.path.exists(csv_path):
+        ap.error('give --csv FILE or --download')
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if a.now:
+        now = parse_deadline(a.now)
+
+    csv.field_size_limit(10 ** 9)
+    with open(csv_path, 'r', encoding='cp1252', errors='replace', newline='') as f:
+        reader = csv.DictReader(f)
+        needed = {'NoticeId', 'Title', 'Type', 'ResponseDeadLine', 'NaicsCode', 'ClassificationCode',
+                  'PopCity', 'PopState', 'PopZip', 'SetASide', 'Link'}
+        missing = needed - set(reader.fieldnames or [])
+        if missing:
+            print('CSV is missing columns:', sorted(missing), file=sys.stderr)
+            return 2
+        primary, secondary, stats = build(reader, now, a.secondary_limit)
+
+    csv_time = datetime.datetime.fromtimestamp(os.path.getmtime(csv_path), datetime.timezone.utc)
+    out = {
+        'schema': SCHEMA,
+        'source': 'SAM.gov Contract Opportunities daily CSV extract',
+        'sourceUrl': SOURCE_URL,
+        'generatedAt': now.replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
+        'csvDownloadedAt': csv_time.replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
+        'filters': {
+            'primary': 'Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210 with a cleaning word), place of performance in Southern California, active, response deadline in the future',
+            'secondary': 'AI and cybersecurity (NAICS 541511, 541512, 541519, 541690 with a cyber or AI word in the title, or IT NAICS with a cyber or AI word in the title), nationwide, active, response deadline in the future',
+        },
+        'counts': {
+            'rowsInExtract': stats['rows'],
+            'openWithFutureDeadline': stats['openRows'],
+            'janitorialNationwide': stats['janitorialNationwide'],
+            'primary': len(primary),
+            'secondaryShown': len(secondary),
+            'secondaryTotal': stats['secondaryAfterDedupe'],
+        },
+        'primary': primary,
+        'secondary': secondary,
+    }
+    tmp = a.out + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+    os.replace(tmp, a.out)
+    print(json.dumps(out['counts']), file=sys.stderr)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

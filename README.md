@@ -53,11 +53,39 @@ Honest failure: if a refresh fails, the last good reading stays on screen marked
 
 Outside TizenBrew, for example in a desktop browser preview, the helper service is not running, so live data shows as unavailable.
 
+## Contract Board, page 2 (v1.1.0)
+
+The Command Deck has a second page, **Contract Board**. The home page stays the default and is unchanged except for one new button in the footer, **BLUE Contract Board**.
+
+### Switching pages
+- From the home page, press **Down** until the **Contract Board** button in the footer is highlighted, then press **OK**.
+- Or press the **Blue** color key, if the remote has one. TizenBrew registers it because `package.json` lists `ColorF3Blue`.
+- On the Contract Board, press **Back** or the **Blue** key to return to the home page. **Up / Down** chooses an opportunity, and **Left / Right** switches between the janitorial list and the AI and cybersecurity list.
+
+### What it shows
+- **Southern California janitorial**: open notices for janitorial or custodial work (NAICS 561720, PSC S201, or NAICS 561790 / 561210 with a cleaning word in the title) with place of performance in Los Angeles, Orange, Riverside, San Bernardino, San Diego, Ventura, Imperial, Kern or Santa Barbara county. The heading also shows how many such notices are open nationwide.
+- **AI and cybersecurity, nationwide**: a short list (up to 8) of open notices in NAICS 541511, 541512, 541519 and 541690 with a cyber or AI word in the title, plus IT notices with a cyber or AI word in the title.
+- Only active notices that are not award notices or justifications, and whose response deadline is still in the future, are listed. Repeat postings of the same solicitation are merged.
+- Each row shows the title, agency, set-aside, city, response deadline in Pacific time, days left (red when under 3 days) and notice type. The panel on the right shows the chosen notice with a QR code that opens its SAM.gov page. The QR code is drawn on the TV by the MIT-licensed qrcode-generator library in `app/js/vendor/`.
+- The status line shows `Updated <date time> from SAM.gov`. If the helper cannot refresh, it adds `offline, showing last download`. If the file is more than 2 days old, it adds `older than 2 days`. If no data is available, the page says `Contract data not published yet` or `Contract data unavailable`.
+
+### Where the data comes from
+SAM.gov publishes a daily Contract Opportunities CSV extract with no key (about 218 MB). The TV does not download it. Instead:
+
+1. The workflow `.github/workflows/contract-board-data.yml` runs once a day (and can be started by hand). It downloads the CSV, runs `scripts/contract_board_filter.py`, and writes the small `contracts.json` to the `data` branch. It never commits to `main`.
+2. The helper service reads `https://raw.githubusercontent.com/CreigT/creignificent-command-deck/data/contracts.json` at most every 3 hours and keeps the last good copy. The page asks the service for `GET /contracts` on `127.0.0.1:18103`, with the same origin and header checks as the other routes. The page's CSP is unchanged.
+
+To run the filter on a computer: `python3 scripts/contract_board_filter.py --download --out contracts.json` (Python 3.7 or newer, no extra packages).
+
+The workflow starts its daily schedule only after it is on `main`, and it can publish only if workflow permissions allow writing: **Settings > Actions > General > Workflow permissions > Read and write permissions**. Until `contracts.json` exists on the `data` branch, the Contract Board says `Contract data not published yet`.
+
 ## Files
 
 | Path | What it is |
 |---|---|
 | `app/` | The Tizen web app, ready to import into Tizen Studio |
+| `scripts/contract_board_filter.py` | Filters the SAM.gov daily CSV into `contracts.json` for the Contract Board |
+| `.github/workflows/contract-board-data.yml` | Daily workflow that publishes `contracts.json` to the `data` branch |
 | `app/config.xml` | Tizen manifest: package `Crgnfcnt01`, app id `Crgnfcnt01.CommandDeck`, TV profile, 3 public privileges, CSP |
 | `app/index.html` | Page structure (look kept from the approved mockup) |
 | `app/css/style.css` | Mockup styles plus app additions (toast, USB player, dialogs) |
