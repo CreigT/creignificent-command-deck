@@ -2,8 +2,8 @@
  "schema": 1,
  "source": "SAM.gov Contract Opportunities daily CSV extract",
  "sourceUrl": "https://sam.gov/api/prod/fileextractservices/v1/api/download/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv",
- "generatedAt": "2026-12-30T12:41:45Z",
- "csvDownloadedAt": "2026-12-30T12:41:45Z",
+ "generatedAt": "2026-12-30T18:42:37Z",
+ "csvDownloadedAt": "2026-12-30T18:42:37Z",
  "filters": {
   "primary": "Janitorial / custodial (NAICS 561720, PSC S201, or 561790/561210/561730 with a cleaning word), active, response deadline in the future: Southern California, rest of California, then nationwide small-business-type set-asides",
   "secondary": "AI, cybersecurity and related IT (IT and research NAICS or IT PSC, with a matching title keyword), nationwide, active, response deadline in the future",
@@ -11,8 +11,8 @@
  },
  "counts": {
   "rowsInExtract": 72709,
-  "openWithFutureDeadline": 12375,
-  "janitorialNationwide": 92,
+  "openWithFutureDeadline": 12222,
+  "janitorialNationwide": 91,
   "primary": 30,
   "primaryTotal": 30,
   "janitorialSocal": 0,
@@ -1336,8 +1336,8 @@
    "name": "Cal eProcure",
    "level": "state",
    "status": "ok",
-   "listed": 330,
-   "open": 330,
+   "listed": 333,
+   "open": 333,
    "primary": 3,
    "secondary": 7
   },
@@ -1454,6 +1454,6 @@
    "secondary": 1
   }
  ],
- "stateLocalGeneratedAt": "2026-12-30T12:41:48Z",
+ "stateLocalGeneratedAt": "2026-12-30T18:42:38Z",
  "secondaryKind": "ai-cyber-and-students"
 }
